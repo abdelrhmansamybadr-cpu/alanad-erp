@@ -4,6 +4,7 @@
 require_once __DIR__ . '/inventory.php';
 require_once __DIR__ . '/purchasing.php';
 require_once __DIR__ . '/crud.php';
+require_once __DIR__ . '/receivables.php';   // the credit-limit check
 
 function co_need(array $u, string $res, string $act): void {
     if (!permission_allows($u['permissions'], $res, $act)) error_response("Forbidden: you do not have permission to $act $res", 403);
@@ -52,6 +53,7 @@ function co_needs_approval(int $cid, array $o): bool {
 function co_detail(int $cid, int $id): array {
     $o = co_row($cid, $id);
     $o['needs_approval'] = co_needs_approval($cid, $o);
+    $o['credit'] = ar_credit_status($cid, $o);
     $o['lines'] = co_lines($id);
     $q = db()->prepare("SELECT r.id, r.line_id, r.batch_id, b.batch_no, b.expiry_date, r.cold_room_id, r.qty, r.status FROM stock_reservations r JOIN item_batches b ON b.id = r.batch_id WHERE r.order_id = ? AND r.status = 'Active' ORDER BY r.id");
     $q->execute([$id]);
@@ -152,6 +154,7 @@ function co_reserve(array $u, int $id): array {
     $o = co_row($cid, $id);
     if (!in_array($o['status'], ['Draft', 'Reserved', 'Short'], true)) error_response('This order is ' . $o['status'], 409);
     if (co_needs_approval($cid, $o)) error_response('This order is above the approval limit: a second person must approve it before stock is reserved', 409);
+    ar_credit_gate($cid, $o);
     $branch = $o['branch_id'] !== null ? (int)$o['branch_id'] : null;
     $lock = 'co_resv_' . $cid;
     $got = db()->query("SELECT GET_LOCK(" . db()->quote($lock) . ", 10)")->fetchColumn();

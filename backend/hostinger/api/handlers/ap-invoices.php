@@ -34,7 +34,7 @@ if ($method === 'GET') {
     if (!empty($_GET['search'])) { $w .= ' AND (i.number LIKE ? OR i.supplier_invoice_no LIKE ?)'; $p[] = '%' . $_GET['search'] . '%'; $p[] = '%' . $_GET['search'] . '%'; }
     $q = db()->prepare("SELECT i.id, i.number, i.created_by, i.supplier_invoice_no, i.invoice_date, i.due_date, i.status, i.match_status, i.subtotal, i.vat_amount, i.total, i.paid_amount, i.supplier_id, s.name AS supplier_name, i.purchase_order_id, po.number AS po_number,
                                (i.total - i.paid_amount) AS open_amount, (i.status = 'Approved' AND i.total - i.paid_amount > 0.004 AND i.due_date < CURDATE()) AS overdue
-                        FROM ap_invoices i JOIN suppliers s ON s.id = i.supplier_id JOIN purchase_orders po ON po.id = i.purchase_order_id WHERE $w ORDER BY i.id DESC LIMIT 300");
+                        FROM ap_invoices i JOIN suppliers s ON s.id = i.supplier_id LEFT JOIN purchase_orders po ON po.id = i.purchase_order_id WHERE $w ORDER BY i.id DESC LIMIT 300");
     $q->execute($p);
     json_response(array_map(function ($r) { foreach (['subtotal', 'vat_amount', 'total', 'paid_amount', 'open_amount'] as $f) $r[$f] = (float)$r[$f]; $r['overdue'] = (bool)$r['overdue']; return $r; }, $q->fetchAll()));
 }

@@ -102,6 +102,21 @@ import { InvoiceDetail } from "./pages/finance/InvoiceDetail";
 import { PaymentList } from "./pages/finance/PaymentList";
 import { LedgerPage } from "./pages/finance/LedgerPage";
 import { FinanceReports } from "./pages/finance/FinanceReports";
+import { ReceiptList } from "./pages/finance/ReceiptList";
+import { CreditNoteList } from "./pages/finance/CreditNoteList";
+import { TreasuryPage } from "./pages/finance/TreasuryPage";
+import { BankReconciliation } from "./pages/finance/BankReconciliation";
+import { PettyCash } from "./pages/finance/PettyCash";
+import { PayrollPage } from "./pages/finance/PayrollPage";
+import { FixedAssets } from "./pages/finance/FixedAssets";
+import { BudgetsPage } from "./pages/finance/BudgetsPage";
+import { Statements } from "./pages/finance/Statements";
+import { ClosingPage } from "./pages/finance/ClosingPage";
+import { Adjustments } from "./pages/finance/Adjustments";
+import { FollowUps } from "./pages/finance/FollowUps";
+import { AccountLedger } from "./pages/finance/AccountLedger";
+import { RecurringEntries } from "./pages/finance/RecurringEntries";
+import { OpeningBalances } from "./pages/finance/OpeningBalances";
 import { ProductionDashboard } from "./pages/production/ProductionDashboard";
 import { OrderDetail } from "./pages/production/OrderDetail";
 import { SpecList } from "./pages/production/SpecList";
@@ -209,6 +224,21 @@ export const router = createBrowserRouter([
           { path: "accounting/invoices", Component: InvoiceList },
           { path: "accounting/invoices/:id", Component: InvoiceDetail },
           { path: "accounting/payments", Component: PaymentList },
+          { path: "accounting/receipts", Component: ReceiptList },
+          { path: "accounting/credit-notes", Component: CreditNoteList },
+          { path: "accounting/treasury", Component: TreasuryPage },
+          { path: "accounting/reconciliation", Component: BankReconciliation },
+          { path: "accounting/petty-cash", Component: PettyCash },
+          { path: "accounting/payroll", Component: PayrollPage },
+          { path: "accounting/assets", Component: FixedAssets },
+          { path: "accounting/budgets", Component: BudgetsPage },
+          { path: "accounting/statements", Component: Statements },
+          { path: "accounting/closing", Component: ClosingPage },
+          { path: "accounting/adjustments", Component: Adjustments },
+          { path: "accounting/followups", Component: FollowUps },
+          { path: "accounting/account-ledger", Component: AccountLedger },
+          { path: "accounting/recurring", Component: RecurringEntries },
+          { path: "accounting/opening", Component: OpeningBalances },
           { path: "accounting/ledger", Component: LedgerPage },
           { path: "accounting/reports", Component: FinanceReports },
           { path: "reports", Component: FactoryReports },

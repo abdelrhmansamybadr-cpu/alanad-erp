@@ -33,8 +33,15 @@ function fin_acct_or_fail(int $cid, string $key): int {
 }
 /** period close: nothing is posted on or before the date in finance.closed_until */
 function fin_assert_open(int $cid, string $date): void {
-    $closed = trim(wf_setting($cid, 'finance.closed_until', ''));
+    $closed = fin_closed_until($cid);
     if ($closed !== '' && $date <= $closed) error_response("The period is closed up to $closed: nothing can be posted on $date", 409);
+}
+/** the later of finance.closed_until and the last year closed into retained earnings (a closed year can never take postings again) */
+function fin_closed_until(int $cid): string {
+    $closed = trim(wf_setting($cid, 'finance.closed_until', ''));
+    $q = db()->prepare("SELECT MAX(closed_until) FROM fin_period_log WHERE company_id = ? AND action = 'year_close'"); $q->execute([$cid]);
+    $year = (string)($q->fetchColumn() ?: '');
+    return $year > $closed ? $year : $closed;
 }
 function fin_reason(int $cid, mixed $code, ?string $note): string {
     $code = (string)$code;
@@ -45,8 +52,52 @@ function fin_reason(int $cid, mixed $code, ?string $note): string {
     return $code;
 }
 
+/** a cost centre of this company (analytic accounting), or null */
+function fin_cost_center(int $cid, mixed $id): ?int {
+    if ($id === null || $id === '' || (int)$id === 0) return null;
+    $q = db()->prepare('SELECT 1 FROM fin_cost_centers WHERE id = ? AND company_id = ?'); $q->execute([(int)$id, $cid]);
+    if (!$q->fetchColumn()) error_response('Cost centre ' . (int)$id . ' not found', 422);
+    return (int)$id;
+}
+/** finance.dual_approval_above: the first approver is recorded and a second, different person must post. Returns true when this call only recorded the first approval. */
+function fin_first_approval(int $cid, string $table, array $row, array $u): bool {
+    $limit = (float)wf_setting($cid, 'finance.dual_approval_above', '0');
+    if ($limit <= 0 || (float)$row['amount'] <= $limit) return false;
+    if (!$row['first_approved_by']) {
+        db()->prepare("UPDATE `$table` SET first_approved_by = ?, first_approved_at = NOW() WHERE id = ?")->execute([$u['user_id'], $row['id']]);
+        return true;
+    }
+    if ((int)$row['first_approved_by'] === (int)$u['user_id']) error_response('Above ' . number_format($limit, 2, '.', '') . ' SAR a second, different person must approve as well', 403);
+    return false;
+}
+
+/** an account balance on its natural side (assets / expenses: debit - credit), optionally up to a date */
+function fin_balance(int $cid, int $accountId, ?string $to = null): float {
+    $q = db()->prepare('SELECT a.type, COALESCE(SUM(l.debit), 0) AS d, COALESCE(SUM(l.credit), 0) AS c FROM gl_accounts a LEFT JOIN gl_lines l ON l.account_id = a.id
+                        LEFT JOIN gl_entries e ON e.id = l.entry_id WHERE a.id = ? AND a.company_id = ? AND (l.id IS NULL OR e.date <= ?) GROUP BY a.id, a.type');
+    $q->execute([$accountId, $cid, $to ?? '9999-12-31']);
+    $r = $q->fetch();
+    if (!$r) return 0.0;
+    return in_array($r['type'], ['asset', 'expense'], true) ? round((float)$r['d'] - (float)$r['c'], 2) : round((float)$r['c'] - (float)$r['d'], 2);
+}
+/** a cheque taken or written: it sits in "cheques under collection" / "cheques issued" until it clears or bounces (core/treasury.php) */
+function fin_cheque_register(int $cid, string $dir, array $doc, ?string $due, string $party, int $bankGl): void {
+    db()->prepare('INSERT INTO cheques (company_id, direction, number, due_date, amount, party_name, customer_id, supplier_id, receipt_id, payment_id, bank_gl_account_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+        ->execute([$cid, $dir, (string)$doc['reference'], $due ?: $doc['date'], $doc['amount'], $party, $dir === 'in' ? ($doc['customer_id'] ?? null) : null,
+                   $dir === 'out' ? ($doc['supplier_id'] ?? null) : null, $dir === 'in' ? $doc['id'] : null, $dir === 'out' ? $doc['id'] : null, $bankGl]);
+}
+
+/** days a customer has to pay: the customer's own terms when they hold a number ("30", "Net 45"), else finance.customer_terms_days */
+function ar_terms_days(int $cid, ?int $customerId): int {
+    if ($customerId) {
+        $q = db()->prepare('SELECT payment_terms FROM customers WHERE id = ?'); $q->execute([$customerId]);
+        if (preg_match('/(\d{1,3})/', (string)$q->fetchColumn(), $m)) return (int)$m[1];
+    }
+    return max(0, (int)wf_setting($cid, 'finance.customer_terms_days', '30'));
+}
+
 /**
- * Post one balanced entry. $lines: [[account_id, debit, credit, memo?, supplier_id?], ...]
+ * Post one balanced entry. $lines: [[account_id, debit, credit, memo?, supplier_id?, customer_id?, cost_center_id?], ...]
  * Runs inside the caller's transaction when there is one.
  */
 function fin_post(int $cid, string $date, string $desc, string $srcType, ?int $srcId, array $lines, ?int $userId, ?int $reversalOf = null): int {
@@ -68,8 +119,8 @@ function fin_post(int $cid, string $date, string $desc, string $srcType, ?int $s
         db()->prepare('INSERT INTO gl_entries (company_id, number, date, description, source_type, source_id, reversal_of, total, created_by) VALUES (?,?,?,?,?,?,?,?,?)')
             ->execute([$cid, $number, $date, substr($desc, 0, 255), $srcType, $srcId, $reversalOf, round($dr, 2), $userId]);
         $id = (int)db()->lastInsertId();
-        $ins = db()->prepare('INSERT INTO gl_lines (entry_id, account_id, debit, credit, memo, supplier_id) VALUES (?,?,?,?,?,?)');
-        foreach ($lines as $l) $ins->execute([$id, (int)$l[0], round((float)$l[1], 2), round((float)$l[2], 2), isset($l[3]) ? substr((string)$l[3], 0, 255) : null, $l[4] ?? null]);
+        $ins = db()->prepare('INSERT INTO gl_lines (entry_id, account_id, debit, credit, memo, supplier_id, customer_id, cost_center_id) VALUES (?,?,?,?,?,?,?,?)');
+        foreach ($lines as $l) $ins->execute([$id, (int)$l[0], round((float)$l[1], 2), round((float)$l[2], 2), isset($l[3]) ? substr((string)$l[3], 0, 255) : null, $l[4] ?? null, $l[5] ?? null, $l[6] ?? null]);
         if ($own) db()->commit();
         return $id;
     } catch (Throwable $e) {
@@ -93,7 +144,7 @@ function fin_post_receipt(int $cid, int $poId, int $itemId, float $qty, int $bat
     $rate = (float)fin_po_rate($poId, $itemId);
     $value = round($qty * $rate, 2);
     if ($value <= 0) return;
-    $closed = trim(wf_setting($cid, 'finance.closed_until', ''));
+    $closed = fin_closed_until($cid);
     if ($closed !== '' && $date <= $closed) $date = date('Y-m-d');   // goods never wait for the accountants: a closed period moves the posting to today
     fin_post($cid, $date, 'Goods received (batch #' . $batchId . ')', 'receipt', $batchId, [[$inv, $value, 0, 'Inventory'], [$grni, 0, $value, 'Goods received not invoiced']], $userId);
 }
@@ -120,8 +171,8 @@ function ap_detail(int $cid, int $id): array {
     foreach (['subtotal', 'vat_amount', 'total', 'paid_amount', 'vat_rate_pct'] as $f) $r[$f] = (float)$r[$f];
     $r['open_amount'] = round($r['total'] - $r['paid_amount'], 2);
     $r['lines'] = ap_lines($id);
-    $x = db()->prepare('SELECT s.name AS supplier_name, po.number AS po_number FROM suppliers s, purchase_orders po WHERE s.id = ? AND po.id = ?');
-    $x->execute([$r['supplier_id'], $r['purchase_order_id']]);
+    $x = db()->prepare('SELECT s.name AS supplier_name, po.number AS po_number FROM suppliers s LEFT JOIN purchase_orders po ON po.id = ? WHERE s.id = ?');
+    $x->execute([$r['purchase_order_id'], $r['supplier_id']]);
     $r = array_merge($r, $x->fetch() ?: ['supplier_name' => null, 'po_number' => null]);
     $e = db()->prepare('SELECT number FROM gl_entries WHERE id = ?'); $e->execute([$r['entry_id']]);
     $r['entry_number'] = $e->fetchColumn() ?: null;
@@ -346,12 +397,16 @@ function pay_create(array $u, array $b): array {
     $date = fin_date($b['date'] ?? date('Y-m-d'), 'date');
     $method = $b['method'] ?? 'bank_transfer';
     if (!in_array($method, ['bank_transfer', 'cheque', 'cash'], true)) error_response('method must be bank_transfer, cheque or cash', 422);
+    if ($method === 'cheque' && trim((string)($b['reference'] ?? '')) === '') error_response('Enter the cheque number in the reference', 422);
+    $chequeDue = $method === 'cheque' && !empty($b['cheque_due_date']) ? fin_date($b['cheque_due_date'], 'cheque_due_date') : null;
     $bank = isset($b['bank_account_id']) && $b['bank_account_id'] !== '' ? (int)$b['bank_account_id'] : fin_acct_or_fail($cid, 'bank');
     $ba = db()->prepare("SELECT 1 FROM gl_accounts WHERE id = ? AND company_id = ? AND type = 'asset' AND is_postable = 1 AND is_active = 1");
     $ba->execute([$bank, $cid]);
     if (!$ba->fetchColumn()) error_response('Choose an active bank or cash account', 422);
     $alloc = $b['allocations'] ?? null;
-    if (!is_array($alloc) || !$alloc) error_response('Choose the invoice(s) this payment settles', 422);
+    $onAccount = !empty($b['on_account']);                  // an advance: paid before (or beyond) the invoices, applied to them later
+    if (!$onAccount && (!is_array($alloc) || !$alloc)) error_response('Choose the invoice(s) this payment settles', 422);
+    $alloc = is_array($alloc) ? $alloc : [];
     $sum = 0.0; $seen = [];
     foreach ($alloc as $a) {
         $iid = (int)($a['invoice_id'] ?? 0);
@@ -364,14 +419,15 @@ function pay_create(array $u, array $b): array {
         if ($amt > ap_open_amount($inv) + 0.004) error_response('Invoice ' . $inv['number'] . ' has only ' . number_format(ap_open_amount($inv), 2, '.', '') . ' open', 422);
         $sum += $amt;
     }
-    if (abs($sum - $amount) > 0.004) error_response('The allocations (' . number_format($sum, 2, '.', '') . ') must add up to the payment amount (' . number_format($amount, 2, '.', '') . ')', 422);
+    if ($onAccount ? $sum > $amount + 0.004 : abs($sum - $amount) > 0.004) error_response('The allocations (' . number_format($sum, 2, '.', '') . ') must add up to the payment amount (' . number_format($amount, 2, '.', '') . ')', 422);
     db()->beginTransaction();
     try {
         $number = crud_next_number('PAY', 'ap_payments', $cid);
-        db()->prepare('INSERT INTO ap_payments (company_id, number, supplier_id, date, amount, method, reference, bank_account_id, created_by) VALUES (?,?,?,?,?,?,?,?,?)')
-            ->execute([$cid, $number, $supplier, $date, $amount, $method, isset($b['reference']) ? substr((string)$b['reference'], 0, 100) : null, $bank, $u['user_id']]);
+        db()->prepare('INSERT INTO ap_payments (company_id, number, supplier_id, date, amount, method, reference, cheque_due_date, bank_account_id, created_by) VALUES (?,?,?,?,?,?,?,?,?,?)')
+            ->execute([$cid, $number, $supplier, $date, $amount, $method, isset($b['reference']) ? substr((string)$b['reference'], 0, 100) : null, $chequeDue, $bank, $u['user_id']]);
         $id = (int)db()->lastInsertId();
         foreach ($alloc as $a) db()->prepare('INSERT INTO ap_payment_allocations (payment_id, invoice_id, amount) VALUES (?,?,?)')->execute([$id, (int)$a['invoice_id'], round((float)$a['amount'], 2)]);
+        db()->prepare('UPDATE ap_payments SET unapplied_amount = ? WHERE id = ?')->execute([round($amount - $sum, 2), $id]);
         db()->commit();
     } catch (Throwable $e) { if (db()->inTransaction()) db()->rollBack(); throw $e; }
     return pay_detail($cid, $id);
@@ -394,6 +450,7 @@ function pay_decide(array $u, int $id, array $b): array {
     }
     if ($action !== 'approve') error_response('action must be approve or reject', 422);
     fin_assert_open($cid, $p['date']);
+    if (fin_first_approval($cid, 'ap_payments', $p, $u)) return pay_detail($cid, $id) + ['message' => 'First approval recorded: a second person must approve this payment'];
     $apAcct = fin_acct_or_fail($cid, 'ap');
     $alloc = db()->prepare('SELECT invoice_id, amount FROM ap_payment_allocations WHERE payment_id = ?');
     $alloc->execute([$id]);
@@ -404,8 +461,13 @@ function pay_decide(array $u, int $id, array $b): array {
     }
     db()->beginTransaction();
     try {
+        $out = $p['method'] === 'cheque' ? fin_acct_or_fail($cid, 'cheques_out') : (int)$p['bank_account_id'];   // a cheque leaves the bank only when it clears
         $entry = fin_post($cid, $p['date'], 'Payment ' . $p['number'], 'ap_payment', $id,
-            [[$apAcct, (float)$p['amount'], 0, 'Settles supplier invoices', (int)$p['supplier_id']], [(int)$p['bank_account_id'], 0, (float)$p['amount'], strtoupper($p['method']) . ($p['reference'] ? ' ' . $p['reference'] : '')]], (int)$u['user_id']);
+            [[$apAcct, (float)$p['amount'], 0, 'Settles supplier invoices', (int)$p['supplier_id']], [$out, 0, (float)$p['amount'], strtoupper($p['method']) . ($p['reference'] ? ' ' . $p['reference'] : '')]], (int)$u['user_id']);
+        if ($p['method'] === 'cheque') {
+            $sn = db()->prepare('SELECT name FROM suppliers WHERE id = ?'); $sn->execute([$p['supplier_id']]);
+            fin_cheque_register($cid, 'out', $p, $p['cheque_due_date'] ?? null, (string)$sn->fetchColumn(), (int)$p['bank_account_id']);
+        }
         foreach ($alloc as $a) db()->prepare('UPDATE ap_invoices SET paid_amount = paid_amount + ? WHERE id = ?')->execute([$a['amount'], $a['invoice_id']]);
         db()->prepare("UPDATE ap_payments SET status = 'Posted', decision_note = ?, decided_by = ?, decided_at = NOW(), entry_id = ? WHERE id = ?")->execute([$note !== '' ? substr($note, 0, 255) : null, $u['user_id'], $entry, $id]);
         db()->commit();
@@ -436,7 +498,7 @@ function gl_manual(array $u, array $b): array {
     $lines = [];
     foreach (($b['lines'] ?? []) as $l) {
         if (!is_array($l)) error_response('Invalid line', 422);
-        $lines[] = [(int)($l['account_id'] ?? 0), $l['debit'] ?? 0, $l['credit'] ?? 0, $l['memo'] ?? null];
+        $lines[] = [(int)($l['account_id'] ?? 0), $l['debit'] ?? 0, $l['credit'] ?? 0, $l['memo'] ?? null, null, null, fin_cost_center($cid, $l['cost_center_id'] ?? null)];
     }
     return gl_entry_detail($cid, fin_post($cid, $date, $desc, 'manual', null, $lines, (int)$u['user_id']));
 }
@@ -501,8 +563,9 @@ function fin_statement(int $cid, int $supplierId): array {
     $sup = $s->fetch();
     if (!$sup) error_response('Supplier not found', 404);
     $q = db()->prepare("SELECT invoice_date AS date, 'invoice' AS kind, number, supplier_invoice_no AS reference, total AS credit, 0 AS debit, id FROM ap_invoices WHERE company_id = ? AND supplier_id = ? AND status = 'Approved'
-                        UNION ALL SELECT date, 'payment', number, reference, 0, amount, id FROM ap_payments WHERE company_id = ? AND supplier_id = ? AND status = 'Posted' ORDER BY date, kind, id");
-    $q->execute([$cid, $supplierId, $cid, $supplierId]);
+                        UNION ALL SELECT date, 'payment', number, reference, 0, amount, id FROM ap_payments WHERE company_id = ? AND supplier_id = ? AND status = 'Posted'
+                        UNION ALL SELECT DATE(decided_at), 'debit_note', number, reason, 0, total, id FROM ap_debit_notes WHERE company_id = ? AND supplier_id = ? AND status = 'Approved' ORDER BY date, kind, id");
+    $q->execute([$cid, $supplierId, $cid, $supplierId, $cid, $supplierId]);
     $bal = 0.0; $rows = [];
     foreach ($q->fetchAll() as $r) {
         $bal += (float)$r['credit'] - (float)$r['debit'];
@@ -512,16 +575,18 @@ function fin_statement(int $cid, int $supplierId): array {
 }
 
 function fin_vat_return(int $cid, string $from, string $to): array {
-    $q = db()->prepare("SELECT COUNT(*) AS n, COALESCE(SUM(subtotal), 0) AS taxable, COALESCE(SUM(vat_amount), 0) AS vat FROM ap_invoices WHERE company_id = ? AND status = 'Approved' AND invoice_date BETWEEN ? AND ?");
+    $q = db()->prepare("SELECT COUNT(*) AS n, COALESCE(SUM(subtotal), 0) AS taxable, COALESCE(SUM(vat_amount), 0) AS vat FROM ap_invoices WHERE company_id = ? AND status = 'Approved' AND is_opening = 0 AND invoice_date BETWEEN ? AND ?");
     $q->execute([$cid, $from, $to]);
     $in = $q->fetch();
-    $out = 0.0;
-    if ($acct = fin_acct($cid, 'vat_output')) {
-        $o = db()->prepare('SELECT COALESCE(SUM(l.credit - l.debit), 0) FROM gl_lines l JOIN gl_entries e ON e.id = l.entry_id WHERE e.company_id = ? AND l.account_id = ? AND e.date BETWEEN ? AND ?');
+    // both sides from the ledger (supplier invoices, petty-cash receipts, sales, credit notes), the VAT-return filing entries left out
+    $led = function (string $key, string $expr) use ($cid, $from, $to) {
+        if (!($acct = fin_acct($cid, $key))) return 0.0;
+        $o = db()->prepare("SELECT COALESCE(SUM($expr), 0) FROM gl_lines l JOIN gl_entries e ON e.id = l.entry_id WHERE e.company_id = ? AND l.account_id = ? AND e.date BETWEEN ? AND ? AND e.source_type NOT IN ('vat_file','vat_pay')");
         $o->execute([$cid, $acct, $from, $to]);
-        $out = round((float)$o->fetchColumn(), 2);
-    }
-    $inVat = round((float)$in['vat'], 2);
+        return round((float)$o->fetchColumn(), 2);
+    };
+    $out = $led('vat_output', 'l.credit - l.debit');
+    $inVat = $led('vat_input', 'l.debit - l.credit');
     return ['from' => $from, 'to' => $to, 'purchase_invoices' => (int)$in['n'], 'taxable_purchases' => round((float)$in['taxable'], 2), 'input_vat' => $inVat, 'output_vat' => $out, 'net_vat_payable' => round($out - $inVat, 2)];
 }
 
@@ -536,7 +601,7 @@ function fin_summary(int $cid): array {
         'invoices_draft' => (int)$one("SELECT COUNT(*) FROM ap_invoices WHERE company_id = ? AND status = 'Draft'", [$cid]),
         'payments_pending' => (int)$one("SELECT COUNT(*) FROM ap_payments WHERE company_id = ? AND status = 'Pending'", [$cid]),
         'goods_not_invoiced' => round((float)$one("SELECT COALESCE(SUM(l.credit - l.debit), 0) FROM gl_lines l JOIN gl_entries e ON e.id = l.entry_id JOIN gl_accounts a ON a.id = l.account_id WHERE e.company_id = ? AND a.system_key = 'grni'", [$cid]), 2),
-        'vat_input_month' => round((float)$one("SELECT COALESCE(SUM(vat_amount), 0) FROM ap_invoices WHERE company_id = ? AND status = 'Approved' AND invoice_date >= ?", [$cid, $month]), 2),
+        'vat_input_month' => round((float)$one("SELECT COALESCE(SUM(vat_amount), 0) FROM ap_invoices WHERE company_id = ? AND status = 'Approved' AND is_opening = 0 AND invoice_date >= ?", [$cid, $month]), 2),
         'closed_until' => trim(wf_setting($cid, 'finance.closed_until', '')) ?: null,
     ];
 }

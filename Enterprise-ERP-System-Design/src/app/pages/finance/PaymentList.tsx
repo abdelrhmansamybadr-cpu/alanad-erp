@@ -25,7 +25,7 @@ export function PaymentList() {
   const suppliers = useApi<Supplier[]>("/suppliers");
   const reasonsQ = useApi<Reason[]>("/reject-reasons");
   const reasons = financeReasons(reasonsQ.data);
-  const [dlg, setDlg] = useState<{ supplier_id: string; date: string; method: string; reference: string; alloc: Record<number, string> } | null>(null);
+  const [dlg, setDlg] = useState<{ supplier_id: string; date: string; method: string; reference: string; due?: string; advance?: string; alloc: Record<number, string> } | null>(null);
   const [rej, setRej] = useState<{ id: number; code: string; note: string } | null>(null);
   const [error, setError] = useState("");
   const open = useApi<Invoice[]>(dlg?.supplier_id ? `/ap-invoices?supplier_id=${dlg.supplier_id}&status=Approved` : null);
@@ -40,7 +40,7 @@ export function PaymentList() {
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     setError("");
-    try { await fn(); toast.success(ok); await list.reload(); } catch (e: any) { setError(e.message); list.reload(); }
+    try { const r: any = await fn(); toast.success(r?.message ?? ok); await list.reload(); } catch (e: any) { setError(e.message); list.reload(); }
   };
 
   const create = async (e: React.FormEvent) => {
@@ -49,7 +49,7 @@ export function PaymentList() {
     const allocations = Object.entries(dlg.alloc).filter(([, v]) => Number(v) > 0).map(([id, v]) => ({ invoice_id: Number(id), amount: Number(v) }));
     setError("");
     try {
-      await post("/ap-payments", { supplier_id: Number(dlg.supplier_id), date: dlg.date, method: dlg.method, reference: dlg.reference || undefined, amount: Math.round(total * 100) / 100, allocations });
+      await post("/ap-payments", { supplier_id: Number(dlg.supplier_id), date: dlg.date, method: dlg.method, reference: dlg.reference || undefined, cheque_due_date: dlg.method === "cheque" && dlg.due ? dlg.due : undefined, amount: Math.round((total + (Number(dlg.advance) || 0)) * 100) / 100, allocations, on_account: Number(dlg.advance) > 0 || undefined });
       toast.success(isRTL ? "تم إدخال الدفعة وبانتظار الاعتماد" : "Payment entered, waiting for approval");
       setDlg(null);
       list.reload();
@@ -124,7 +124,8 @@ export function PaymentList() {
                   <option value="bank_transfer">{isRTL ? "تحويل بنكي" : "Bank transfer"}</option><option value="cheque">{isRTL ? "شيك" : "Cheque"}</option><option value="cash">{isRTL ? "نقداً" : "Cash"}</option>
                 </select>
               </Field>
-              <Field id="py_ref" label={isRTL ? "المرجع" : "Reference"} className="sm:col-span-2"><Input id="py_ref" dir="ltr" value={dlg?.reference ?? ""} onChange={(e) => setDlg((s) => s && { ...s, reference: e.target.value })} /></Field>
+              <Field id="py_ref" label={dlg?.method === "cheque" ? (isRTL ? "رقم الشيك" : "Cheque number") : isRTL ? "المرجع" : "Reference"} className={dlg?.method === "cheque" ? "" : "sm:col-span-2"}><Input id="py_ref" dir="ltr" required={dlg?.method === "cheque"} value={dlg?.reference ?? ""} onChange={(e) => setDlg((s) => s && { ...s, reference: e.target.value })} /></Field>
+              {dlg?.method === "cheque" && <Field id="py_due" label={isRTL ? "تاريخ الشيك" : "Cheque date"}><Input id="py_due" type="date" value={dlg.due ?? ""} onChange={(e) => setDlg((s) => s && { ...s, due: e.target.value })} /></Field>}
             </div>
             {dlg?.supplier_id && (
               <div className="space-y-2">
@@ -140,7 +141,8 @@ export function PaymentList() {
                 <p className="text-sm text-end" dir="ltr">{isRTL ? "إجمالي الدفعة" : "Payment total"}: <b>{total.toFixed(2)}</b> SAR</p>
               </div>
             )}
-            <DialogFooter><Button type="submit" disabled={total <= 0}>{isRTL ? "إدخال الدفعة" : "Enter payment"}</Button></DialogFooter>
+            <Field id="py_adv" label={isRTL ? "دفعة مقدمة إضافية (تحت الحساب)" : "Extra advance (on account)"}><Input id="py_adv" type="number" step="0.01" min="0" dir="ltr" value={dlg?.advance ?? ""} onChange={(e) => setDlg((s) => s && { ...s, advance: e.target.value })} /></Field>
+            <DialogFooter><Button type="submit" disabled={total + (Number(dlg?.advance) || 0) <= 0}>{isRTL ? "إدخال الدفعة" : "Enter payment"}</Button></DialogFooter>
           </form>
         </DialogContent>
       </Dialog>

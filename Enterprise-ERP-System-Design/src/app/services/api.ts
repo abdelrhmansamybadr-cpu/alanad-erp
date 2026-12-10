@@ -26,6 +26,7 @@ export interface Me {
   branch_id?: number | null;
   /** this login is linked to an employee card (needed for "my leave" and "my profile") */
   has_employee?: boolean;
+  holds_petty_cash?: boolean;
 }
 
 export class ApiError extends Error {

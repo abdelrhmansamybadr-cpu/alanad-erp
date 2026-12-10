@@ -90,8 +90,10 @@ check('with the VAT number set but no price, the missing price is named (422)', 
 http('POST', '/sales-prices', ['item_id' => $tom, 'grade' => 'A', 'price_per_kg' => 4.00], $acct);
 $cp = http('POST', '/sales-prices', ['item_id' => $tom, 'grade' => 'A', 'customer_id' => $custA, 'price_per_kg' => 5.00], $acct);
 check('the sales accountant sets a general price (4.00) and a price for the big client (5.00)', $cp['status'] === 201);
-$lastIcv = (int)$pdo->query("SELECT COALESCE(MAX(icv),0) FROM sales_invoices WHERE company_id = 1")->fetchColumn();
-$lastHash = $pdo->query("SELECT invoice_hash FROM sales_invoices WHERE company_id = 1 ORDER BY icv DESC LIMIT 1")->fetchColumn();
+// invoices and credit notes share one ZATCA counter and hash chain
+$chain = "(SELECT icv, invoice_hash FROM sales_invoices WHERE company_id = 1 UNION ALL SELECT icv, invoice_hash FROM ar_credit_notes WHERE company_id = 1 AND icv IS NOT NULL) t";
+$lastIcv = (int)$pdo->query("SELECT COALESCE(MAX(icv),0) FROM $chain")->fetchColumn();
+$lastHash = $pdo->query("SELECT invoice_hash FROM $chain ORDER BY icv DESC LIMIT 1")->fetchColumn();
 $iv = http('POST', "/shipments/$S1/invoice", [], $acct);
 check('the invoice uses the big client\'s price: 400 kg x 5.00 = 2,000.00 + VAT 15% 300.00 = 2,300.00', $iv['status'] === 201 && $iv['json']['invoice']['subtotal'] == 2000.0 && $iv['json']['invoice']['vat_amount'] == 300.0 && $iv['json']['invoice']['total'] == 2300.0 && $iv['json']['invoice']['invoice_type'] === 'standard' && strpos($iv['json']['invoice']['number'], 'SI-') === 0, json_encode($iv['json']['error'] ?? $iv['json']['invoice'] ?? null));
 $I1 = (int)$iv['json']['invoice']['id'];

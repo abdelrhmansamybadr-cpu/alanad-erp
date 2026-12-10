@@ -5,6 +5,7 @@
 //   PUT  /client-orders/{id}                  draft only
 //   GET  /client-orders/{id}/check            read-only stock check: free kg per line, shortage, batches
 //   POST /client-orders/{id}/approve          a second person (client-orders.approve) when the order is above sales.approval_above_kg
+//   POST /client-orders/{id}/credit-approve {note}   Finance (ar-credit.approve) lets an order go over the customer's credit limit (finance.credit_check = block)
 //   POST /client-orders/{id}/reserve          hold stock oldest-expiry-first (Reserved, or Short when not enough)
 //   POST /client-orders/{id}/release          drop the hold
 //   POST /client-orders/{id}/cancel {reason}
@@ -31,6 +32,7 @@ if ($method === 'PUT' && $id) json_response(co_update($u, $id, $body));
 if ($method === 'POST' && $id) {
     switch ($action) {
         case 'approve':          json_response(co_approve($u, $id));
+        case 'credit-approve':   json_response(ar_credit_approve($u, $id, $body));
         case 'reserve':          json_response(co_reserve($u, $id));
         case 'release':          json_response(co_release($u, $id));
         case 'cancel':           json_response(co_cancel($u, $id, $body));

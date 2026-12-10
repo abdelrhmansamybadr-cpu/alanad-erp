@@ -18,6 +18,8 @@ interface Resv { id: number; line_id: number; batch_no: string; expiry_date: str
 interface Order {
   id: number; number: string; customer_name: string; channel: string; order_date: string; due_date: string | null; status: string; notes: string | null;
   purchase_request_id: number | null; needs_approval?: boolean; lines: Line[]; reservations: Resv[]; total_kg: number; reserved_kg: number;
+  credit?: { checked: boolean; mode: string; credit_limit: number; open_balance: number; order_value: number; unpriced_items: number; over_limit: boolean; approved_by: number | null };
+  credit_note?: string | null; created_by?: number;
 }
 interface CheckLine { line_id: number; item_name: string; needed_kg: number; free_kg: number; shortage_kg: number }
 interface Check { can_fulfil: boolean; lines: CheckLine[] }
@@ -25,8 +27,9 @@ interface Check { can_fulfil: boolean; lines: CheckLine[] }
 export function ClientOrderDetail() {
   const { id } = useParams();
   const { isRTL } = useI18n();
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   const o = useApi<Order>(`/client-orders/${id}`);
+  const [creditNote, setCreditNote] = useState<string | null>(null);
   const [check, setCheck] = useState<Check | null>(null);
   const [busy, setBusy] = useState(false);
   const [cancel, setCancel] = useState<string | null>(null);
@@ -102,6 +105,26 @@ export function ClientOrderDetail() {
       {d.needs_approval && open && (
         <div className="p-3 rounded-lg bg-amber-50 text-amber-800 text-sm" data-testid="needs-approval">
           {isRTL ? "هذا الطلب أكبر من حد الموافقة: يلزم أن يوافق عليه شخص آخر قبل حجز المخزون." : "This order is above the approval limit: another person must approve it before stock is reserved."}
+        </div>
+      )}
+      {d.credit?.over_limit && open && (
+        <div className={`p-3 rounded-lg text-sm space-y-2 ${d.credit.approved_by ? "bg-emerald-50 text-emerald-800" : d.credit.mode === "block" ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-800"}`} data-testid="credit-limit">
+          <p>
+            {isRTL
+              ? `حد العميل الائتماني ${d.credit.credit_limit.toFixed(2)}: عليه ${d.credit.open_balance.toFixed(2)} وهذا الطلب يضيف نحو ${d.credit.order_value.toFixed(2)} ريال.`
+              : `Credit limit ${d.credit.credit_limit.toFixed(2)}: the customer owes ${d.credit.open_balance.toFixed(2)} and this order adds about ${d.credit.order_value.toFixed(2)} SAR.`}{" "}
+            {d.credit.approved_by
+              ? (isRTL ? `وافقت المالية: ${d.credit_note ?? ""}` : `Finance approved: ${d.credit_note ?? ""}`)
+              : d.credit.mode === "block" ? (isRTL ? "لا يُحجز المخزون حتى توافق المالية." : "Stock is not reserved until Finance approves.") : (isRTL ? "تنبيه فقط." : "Warning only.")}
+          </p>
+          {!d.credit.approved_by && d.credit.mode === "block" && can("ar-credit", "approve") && d.created_by !== me?.id && (
+            creditNote === null
+              ? <Button size="sm" variant="outline" onClick={() => setCreditNote("")} data-testid="credit-approve">{isRTL ? "موافقة المالية على التجاوز" : "Finance: allow over the limit"}</Button>
+              : <form className="flex gap-2" onSubmit={async (e) => { e.preventDefault(); await run("credit-approve", isRTL ? "تمت موافقة المالية" : "Finance approved", { note: creditNote }); setCreditNote(null); }}>
+                  <input className="border rounded px-2 py-1 flex-1 bg-white" required placeholder={isRTL ? "السبب (مثلاً: يسدد كل خميس)" : "Why (e.g. pays every Thursday)"} value={creditNote} onChange={(e) => setCreditNote(e.target.value)} />
+                  <Button size="sm" type="submit" disabled={busy}>{isRTL ? "موافقة" : "Approve"}</Button>
+                </form>
+          )}
         </div>
       )}
       {d.purchase_request_id && <p className="text-sm text-muted-foreground">{isRTL ? "أُنشئ طلب شراء للنقص (راجع المشتريات ← طلبات الشراء)." : "A purchase request was created for the shortage (see Purchases → Requests)."}</p>}

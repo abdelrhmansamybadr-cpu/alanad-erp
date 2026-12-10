@@ -11,8 +11,10 @@ $bin = $u['branch_access'] ? implode(',', array_map('intval', $u['branch_access'
 $branches = db()->query("SELECT id, code, name_en, name_ar, city, is_main FROM company_branches WHERE id IN ($bin) ORDER BY is_main DESC, id")->fetchAll();
 $emp = db()->prepare("SELECT id FROM employees WHERE company_id = ? AND user_id = ? AND status = 'Active' LIMIT 1"); $emp->execute([$u['company_id'], $u['user_id']]);
 $hasEmployee = (bool)$emp->fetchColumn();
+$pc = db()->prepare("SELECT 1 FROM treasury_accounts WHERE company_id = ? AND custodian_user_id = ? AND kind = 'petty' AND is_active = 1 LIMIT 1"); $pc->execute([$u['company_id'], $u['user_id']]);
 json_response([
     'has_employee' => $hasEmployee,
+    'holds_petty_cash' => (bool)$pc->fetchColumn(),
     'branches' => $branches, 'branch_id' => is_array($u['branch_scope']) && count($u['branch_scope']) === 1 ? $u['branch_scope'][0] : null,
     'id' => $u['user_id'], 'name' => $u['name'], 'email' => $u['email'], 'role' => $u['role'], 'lang' => $u['lang'],
     'must_change_password' => (bool)$u['must_change_password'],

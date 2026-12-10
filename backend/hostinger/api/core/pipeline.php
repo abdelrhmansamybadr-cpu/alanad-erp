@@ -15,7 +15,7 @@ const RESOURCE_MODULE = [
     'items' => 'stock', 'item-groups' => 'stock', 'uom' => 'stock', 'brands' => 'stock',
     'warehouses' => 'stock', 'cold-rooms' => 'stock', 'stock' => 'stock', 'item-batches' => 'stock', 'unit-conversions' => 'stock',
     'alarms' => 'stock', 'quality-holds' => 'stock', 'deliveries' => 'quality',
-    'ap-invoices' => 'finance', 'ap-payments' => 'finance', 'gl-accounts' => 'finance', 'gl-entries' => 'finance', 'finance-reports' => 'finance',
+    'ap-invoices' => 'finance', 'ap-payments' => 'finance', 'gl-accounts' => 'finance', 'gl-entries' => 'finance', 'finance-reports' => 'finance', 'ar-receipts' => 'finance', 'ar-credit-notes' => 'finance', 'treasury' => 'finance', 'petty-cash' => 'finance', 'finance-close' => 'finance', 'fixed-assets' => 'finance', 'budgets' => 'finance', 'payroll-runs' => 'finance', 'opening-balances' => 'finance', 'ar-refunds' => 'finance', 'ar-write-offs' => 'finance', 'ap-debit-notes' => 'finance', 'recurring-journals' => 'finance', 'ar-followups' => 'finance',
     'prep-specs' => 'manufacturing', 'prep-orders' => 'manufacturing', 'haccp-logs' => 'manufacturing', 'production-reports' => 'manufacturing',
     'leads' => 'crm', 'deals' => 'crm', 'contacts' => 'crm', 'organizations' => 'crm', 'addresses' => 'crm',
     'accounts' => 'finance', 'journal-entries' => 'finance', 'bank-accounts' => 'finance', 'currencies' => 'finance',
@@ -165,6 +165,7 @@ function pipeline_run(string $resource, string $method, ?string $id, array $part
         if (!permission_allows($user['permissions'], 'admin', 'manage')) error_response('Forbidden', 403);
     } elseif (!in_array($resource, ['me', 'my', 'review-notes', 'auth', 'dashboard', 'workflow-instances', 'notifications'], true)
         && !($resource === 'it-tickets' && !in_array($action, ['manage', 'work'], true))
+        && !($resource === 'petty-cash' && in_array($action, ['view', 'create'], true))   // whoever holds a petty-cash float records its expenses; the handler shows people only their own
         && !permission_allows($user['permissions'], $resource, $action)
         && !($action === 'view' && permission_allows($user['permissions'], $resource, 'lookup'))) {   // 'lookup' = may READ the list for own screens, but has no tab for it
         error_response('Forbidden: you do not have permission to ' . $action . ' ' . $resource, 403);

@@ -169,9 +169,7 @@ function sh_invoice(array $u, int $id, array $b): array {
     if (!$got) error_response('The system is numbering invoices: try again', 409);
     db()->beginTransaction();
     try {
-        $last = db()->prepare('SELECT icv, invoice_hash FROM sales_invoices WHERE company_id = ? ORDER BY icv DESC LIMIT 1'); $last->execute([$cid]);
-        $l = $last->fetch();
-        $icv = $l ? (int)$l['icv'] + 1 : 1; $pih = $l ? $l['invoice_hash'] : zatca_initial_pih();
+        [$icv, $pih] = zatca_chain_tail($cid);   // shared with credit notes
         $number = crud_next_number('SI', 'sales_invoices', $cid);
         $now = date('Y-m-d H:i:s'); $uuid = zatca_uuid();
         $seller = ['name' => $co['legal_name'] ?: $co['name_en'], 'vat' => $vat, 'cr' => (string)$co['cr_number'], 'address' => inv_setting($cid, 'zatca.seller_address', '') ?: (string)$co['address']];
@@ -181,13 +179,14 @@ function sh_invoice(array $u, int $id, array $b): array {
         $je = null;
         $ar = fin_acct($cid, 'ar_customers'); $sales = fin_acct($cid, 'sales'); $vo = fin_acct($cid, 'vat_output'); $cg = fin_acct($cid, 'cogs'); $invAcc = fin_acct($cid, 'inventory');
         if ($ar && $sales && $vo) {
-            $gl = [[$ar, $total, 0, 'Receivable ' . $number], [$sales, 0, $subtotal, 'Sales'], [$vo, 0, $vatAmt, 'VAT output']];
+            $gl = [[$ar, $total, 0, 'Receivable ' . $number, null, $s['customer_id'] !== null ? (int)$s['customer_id'] : null], [$sales, 0, $subtotal, 'Sales'], [$vo, 0, $vatAmt, 'VAT output']];
             if ($cogs > 0 && $cg && $invAcc) { $gl[] = [$cg, $cogs, 0, 'Cost of goods sold']; $gl[] = [$invAcc, 0, $cogs, 'Inventory']; }
             $date = date('Y-m-d'); fin_assert_open($cid, $date);
             $je = fin_post($cid, $date, 'Sales invoice ' . $number, 'sales_invoice', null, $gl, (int)$u['user_id']);
         }
-        db()->prepare('INSERT INTO sales_invoices (company_id, branch_id, number, shipment_id, customer_id, customer_name, customer_vat, invoice_type, issued_at, subtotal, vat_rate, vat_amount, total, cogs, uuid, icv, pih, invoice_hash, qr_base64, xml, gl_entry_id, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-            ->execute([$cid, $s['branch_id'], $number, $id, $s['customer_id'], $cust['name'], $cust['vat'] ?: null, $type, $now, $subtotal, $rate, $vatAmt, $total, $cogs, $uuid, $icv, $pih, zatca_hash($xml), $qr, $xml, $je, $u['user_id']]);
+        $due = date('Y-m-d', strtotime(substr($now, 0, 10) . ' +' . ar_terms_days($cid, $s['customer_id'] !== null ? (int)$s['customer_id'] : null) . ' days'));
+        db()->prepare('INSERT INTO sales_invoices (company_id, branch_id, number, shipment_id, customer_id, customer_name, customer_vat, invoice_type, issued_at, due_date, subtotal, vat_rate, vat_amount, total, cogs, uuid, icv, pih, invoice_hash, qr_base64, xml, gl_entry_id, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+            ->execute([$cid, $s['branch_id'], $number, $id, $s['customer_id'], $cust['name'], $cust['vat'] ?: null, $type, $now, $due, $subtotal, $rate, $vatAmt, $total, $cogs, $uuid, $icv, $pih, zatca_hash($xml), $qr, $xml, $je, $u['user_id']]);
         $invId = (int)db()->lastInsertId();
         $ins = db()->prepare('INSERT INTO sales_invoice_lines (invoice_id, item_id, item_name, grade, kg, price_per_kg, amount) VALUES (?,?,?,?,?,?,?)');
         foreach ($lines as $ln) $ins->execute([$invId, $ln['item_id'], $ln['item_name'], $ln['grade'], $ln['kg'], $ln['price_per_kg'], $ln['amount']]);

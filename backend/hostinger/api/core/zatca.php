@@ -26,19 +26,37 @@ function zatca_uuid(): string {
 }
 function zatca_x(mixed $v): string { return htmlspecialchars((string)$v, ENT_XML1 | ENT_QUOTES, 'UTF-8'); }
 
-/** UBL 2.1 invoice document (unsigned). $inv: number, uuid, issued_at (Y-m-d H:i:s), invoice_type, subtotal, vat_rate, vat_amount, total, icv, pih. */
+/**
+ * The end of the company's ZATCA chain: [next ICV, previous document hash]. Invoices (388) and credit notes (381) share ONE counter
+ * and ONE hash chain. Call it while holding the GET_LOCK('si_<company>') that every issuer takes.
+ */
+function zatca_chain_tail(int $cid): array {
+    $q = db()->prepare('SELECT icv, invoice_hash FROM (SELECT icv, invoice_hash FROM sales_invoices WHERE company_id = ?
+                        UNION ALL SELECT icv, invoice_hash FROM ar_credit_notes WHERE company_id = ? AND icv IS NOT NULL) t ORDER BY icv DESC LIMIT 1');
+    $q->execute([$cid, $cid]);
+    $l = $q->fetch();
+    return $l ? [(int)$l['icv'] + 1, (string)$l['invoice_hash']] : [1, zatca_initial_pih()];
+}
+
+/**
+ * UBL 2.1 invoice document (unsigned). $inv: number, uuid, issued_at (Y-m-d H:i:s), invoice_type, subtotal, vat_rate, vat_amount, total, icv, pih.
+ * A credit note also has doc_code '381', billing_ref (the original invoice number) and reason (why it is issued; ZATCA requires it).
+ */
 function zatca_xml(array $inv, array $lines, array $seller, array $buyer): string {
     $d = substr($inv['issued_at'], 0, 10); $t = substr($inv['issued_at'], 11, 8);
     $type = $inv['invoice_type'] === 'standard' ? '0100000' : '0200000';
+    $code = ($inv['doc_code'] ?? '388') === '381' ? '381' : '388';
     $m = fn($v) => number_format((float)$v, 2, '.', '');
     $x = '<?xml version="1.0" encoding="UTF-8"?>' . "\n" . '<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">';
     $x .= '<cbc:ProfileID>reporting:1.0</cbc:ProfileID><cbc:ID>' . zatca_x($inv['number']) . '</cbc:ID><cbc:UUID>' . zatca_x($inv['uuid']) . '</cbc:UUID><cbc:IssueDate>' . $d . '</cbc:IssueDate><cbc:IssueTime>' . $t . '</cbc:IssueTime>';
-    $x .= '<cbc:InvoiceTypeCode name="' . $type . '">388</cbc:InvoiceTypeCode><cbc:DocumentCurrencyCode>SAR</cbc:DocumentCurrencyCode><cbc:TaxCurrencyCode>SAR</cbc:TaxCurrencyCode>';
+    $x .= '<cbc:InvoiceTypeCode name="' . $type . '">' . $code . '</cbc:InvoiceTypeCode><cbc:DocumentCurrencyCode>SAR</cbc:DocumentCurrencyCode><cbc:TaxCurrencyCode>SAR</cbc:TaxCurrencyCode>';
+    if ($code === '381') $x .= '<cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>' . zatca_x($inv['billing_ref'] ?? '') . '</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference>';
     $x .= '<cac:AdditionalDocumentReference><cbc:ID>ICV</cbc:ID><cbc:UUID>' . (int)$inv['icv'] . '</cbc:UUID></cac:AdditionalDocumentReference>';
     $x .= '<cac:AdditionalDocumentReference><cbc:ID>PIH</cbc:ID><cac:Attachment><cbc:EmbeddedDocumentBinaryObject mimeCode="text/plain">' . zatca_x($inv['pih']) . '</cbc:EmbeddedDocumentBinaryObject></cac:Attachment></cac:AdditionalDocumentReference>';
     $party = fn($tag, $p) => '<cac:' . $tag . '><cac:Party><cac:PartyIdentification><cbc:ID schemeID="CRN">' . zatca_x($p['cr'] ?? '') . '</cbc:ID></cac:PartyIdentification><cac:PostalAddress><cbc:StreetName>' . zatca_x($p['address'] ?? '') . '</cbc:StreetName><cac:Country><cbc:IdentificationCode>SA</cbc:IdentificationCode></cac:Country></cac:PostalAddress>'
         . '<cac:PartyTaxScheme><cbc:CompanyID>' . zatca_x($p['vat'] ?? '') . '</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme><cac:PartyLegalEntity><cbc:RegistrationName>' . zatca_x($p['name']) . '</cbc:RegistrationName></cac:PartyLegalEntity></cac:Party></cac:' . $tag . '>';
     $x .= $party('AccountingSupplierParty', $seller) . $party('AccountingCustomerParty', $buyer);
+    if ($code === '381') $x .= '<cac:PaymentMeans><cbc:PaymentMeansCode>10</cbc:PaymentMeansCode><cbc:InstructionNote>' . zatca_x(mb_substr((string)($inv['reason'] ?? ''), 0, 1000)) . '</cbc:InstructionNote></cac:PaymentMeans>';
     $x .= '<cac:TaxTotal><cbc:TaxAmount currencyID="SAR">' . $m($inv['vat_amount']) . '</cbc:TaxAmount></cac:TaxTotal>';
     $x .= '<cac:TaxTotal><cbc:TaxAmount currencyID="SAR">' . $m($inv['vat_amount']) . '</cbc:TaxAmount><cac:TaxSubtotal><cbc:TaxableAmount currencyID="SAR">' . $m($inv['subtotal']) . '</cbc:TaxableAmount><cbc:TaxAmount currencyID="SAR">' . $m($inv['vat_amount']) . '</cbc:TaxAmount><cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>' . $m($inv['vat_rate']) . '</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal></cac:TaxTotal>';
     $x .= '<cac:LegalMonetaryTotal><cbc:LineExtensionAmount currencyID="SAR">' . $m($inv['subtotal']) . '</cbc:LineExtensionAmount><cbc:TaxExclusiveAmount currencyID="SAR">' . $m($inv['subtotal']) . '</cbc:TaxExclusiveAmount><cbc:TaxInclusiveAmount currencyID="SAR">' . $m($inv['total']) . '</cbc:TaxInclusiveAmount><cbc:PayableAmount currencyID="SAR">' . $m($inv['total']) . '</cbc:PayableAmount></cac:LegalMonetaryTotal>';

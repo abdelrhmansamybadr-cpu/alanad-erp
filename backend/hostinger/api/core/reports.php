@@ -50,7 +50,7 @@ function rp_overview(int $cid, string $from, string $to): array {
                  FROM sales_invoices i WHERE i.company_id = ? AND DATE(i.issued_at) BETWEEN ? AND ?" . branch_scope_sql('i.branch_id'), $p);
     $g = rp_all("SELECT COALESCE(l.grade, '-') AS grade, SUM(l.kg) AS kg, SUM(l.amount) AS amount FROM sales_invoice_lines l JOIN sales_invoices i ON i.id = l.invoice_id
                  WHERE i.company_id = ? AND DATE(i.issued_at) BETWEEN ? AND ?" . branch_scope_sql('i.branch_id') . ' GROUP BY l.grade ORDER BY l.grade', $p);
-    $c = rp_all("SELECT i.customer_name AS customer, SUM(i.subtotal) AS subtotal, COUNT(*) AS invoices FROM sales_invoices i WHERE i.company_id = ? AND DATE(i.issued_at) BETWEEN ? AND ?" . branch_scope_sql('i.branch_id') . ' GROUP BY i.customer_name ORDER BY SUM(i.subtotal) DESC LIMIT 5', $p);
+    $c = rp_all("SELECT i.customer_name AS customer, SUM(i.subtotal) AS subtotal, COUNT(*) AS invoices FROM sales_invoices i WHERE i.company_id = ? AND i.invoice_type <> 'opening' AND DATE(i.issued_at) BETWEEN ? AND ?" . branch_scope_sql('i.branch_id') . ' GROUP BY i.customer_name ORDER BY SUM(i.subtotal) DESC LIMIT 5', $p);
     $sh = rp_one("SELECT COUNT(*) AS n FROM shipments s WHERE s.company_id = ? AND s.status IN ('Dispatched','Delivered') AND DATE(s.dispatched_at) BETWEEN ? AND ?" . branch_scope_sql('s.branch_id'), $p);
     $sub = (float)$v['subtotal'];
     $sales = ['invoices' => (int)$v['invoices'], 'shipments' => (int)$sh['n'], 'subtotal' => rp_f($sub, 2), 'vat' => rp_f($v['vat'], 2), 'total' => rp_f($v['total'], 2), 'cogs' => rp_f($v['cogs'], 2), 'gross_margin' => rp_f($sub - (float)$v['cogs'], 2), 'gross_margin_pct' => rp_pct($sub - (float)$v['cogs'], $sub),

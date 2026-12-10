@@ -1,6 +1,7 @@
 import { Outlet, Link, useLocation, useNavigate } from "react-router";
 import { useEffect, useState } from "react";
 import {
+  Wallet,
   LayoutDashboard,
   Package,
   ShoppingCart,
@@ -142,7 +143,7 @@ export function MainLayout() {
   const { me, can, moduleOpen, switchCompany, switchBranch, logout } = useAuth();
   const company = me?.companies.find((c) => c.id === me.company_id);
   const { isRTL, direction, toggleLanguage, setLanguage, t } = useI18n();
-  const { canOpen, firstTab, itStaff } = useAccess();
+  const { canOpen, firstTab, itStaff, holdsPettyCash } = useAccess();
 
   // a page this person may not use cannot be reached by typing its address: go home (the server refuses it as well)
   useEffect(() => {
@@ -306,7 +307,7 @@ export function MainLayout() {
               <p className="text-[10px] uppercase tracking-widest text-sidebar-foreground/40 px-3 py-1.5 font-medium">
                 {isRTL ? "خدماتي" : "My services"}
               </p>
-              {servicesNavigation.map((item) => renderNavItem(item))}
+              {[...servicesNavigation, ...(holdsPettyCash ? [{ title: "My petty cash", titleAr: "عهدتي النثرية", href: "/accounting/petty-cash", icon: Wallet }] : [])].map((item) => renderNavItem(item))}
             </div>
 
             {/* Layer 2: my work, by role */}
