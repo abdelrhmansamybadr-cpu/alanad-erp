@@ -27,6 +27,8 @@ export interface Me {
   /** this login is linked to an employee card (needed for "my leave" and "my profile") */
   has_employee?: boolean;
   holds_petty_cash?: boolean;
+  tab_limits?: Record<string, string[]>;
+  heads_departments?: string[];
 }
 
 export class ApiError extends Error {

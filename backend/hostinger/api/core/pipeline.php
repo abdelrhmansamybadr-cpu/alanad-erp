@@ -15,7 +15,7 @@ const RESOURCE_MODULE = [
     'items' => 'stock', 'item-groups' => 'stock', 'uom' => 'stock', 'brands' => 'stock',
     'warehouses' => 'stock', 'cold-rooms' => 'stock', 'stock' => 'stock', 'item-batches' => 'stock', 'unit-conversions' => 'stock',
     'alarms' => 'stock', 'quality-holds' => 'stock', 'deliveries' => 'quality',
-    'ap-invoices' => 'finance', 'ap-payments' => 'finance', 'gl-accounts' => 'finance', 'gl-entries' => 'finance', 'finance-reports' => 'finance', 'ar-receipts' => 'finance', 'ar-credit-notes' => 'finance', 'treasury' => 'finance', 'petty-cash' => 'finance', 'finance-close' => 'finance', 'fixed-assets' => 'finance', 'budgets' => 'finance', 'payroll-runs' => 'finance', 'opening-balances' => 'finance', 'ar-refunds' => 'finance', 'ar-write-offs' => 'finance', 'ap-debit-notes' => 'finance', 'recurring-journals' => 'finance', 'ar-followups' => 'finance',
+    'ap-invoices' => 'finance', 'ap-payments' => 'finance', 'gl-accounts' => 'finance', 'gl-entries' => 'finance', 'finance-reports' => 'finance', 'ar-receipts' => 'finance', 'ar-credit-notes' => 'finance', 'treasury' => 'finance', 'petty-cash' => 'finance', 'finance-close' => 'finance', 'fixed-assets' => 'finance', 'budgets' => 'finance', 'payroll-runs' => 'finance', 'opening-balances' => 'finance', 'ar-refunds' => 'finance', 'ar-write-offs' => 'finance', 'ap-debit-notes' => 'finance', 'recurring-journals' => 'finance', 'ar-followups' => 'finance', 'inbound-orders' => 'sales', 'intake-setup' => 'sales', 'sourcing' => 'purchase', 'price-weeks' => 'purchase',
     'prep-specs' => 'manufacturing', 'prep-orders' => 'manufacturing', 'haccp-logs' => 'manufacturing', 'production-reports' => 'manufacturing',
     'leads' => 'crm', 'deals' => 'crm', 'contacts' => 'crm', 'organizations' => 'crm', 'addresses' => 'crm',
     'accounts' => 'finance', 'journal-entries' => 'finance', 'bank-accounts' => 'finance', 'currencies' => 'finance',
@@ -160,16 +160,25 @@ function pipeline_run(string $resource, string $method, ?string $id, array $part
     }
     if ($resource === 'it-tickets' && $method === 'POST') { $sub = $parts[2] ?? ''; if ($sub === 'assign') $action = 'manage'; elseif ($sub === 'status') $action = 'work'; }   // everything else: any signed-in person (the handler shows people only their own tickets)
     if ($resource === 'purchase-requests' && $action === 'delete') $action = 'edit';   // a requester may remove their own unsubmitted draft (the handler checks ownership and status)
+    if ($resource === 'inbound-orders' && $method === 'POST') { $sub = $parts[2] ?? ''; if (in_array($sub, ['confirm', 'reject'], true)) $action = 'approve'; elseif ($sub === 'store-send') $action = 'store'; }
+    if ($resource === 'inbound-orders' && $method === 'GET' && !permission_allows($user['permissions'], 'inbound-orders', 'view') && permission_allows($user['permissions'], 'inbound-orders', 'store')) $action = 'store';
+    if ($resource === 'sourcing') { $sub = $parts[1] ?? ''; $act3 = $parts[3] ?? '';
+        if ($method === 'POST') $action = $act3 === 'buy' ? 'buy' : 'approve';
+        elseif ($sub === 'my' || (!permission_allows($user['permissions'], 'sourcing', 'view') && permission_allows($user['permissions'], 'sourcing', 'buy'))) $action = 'buy'; }
+    if ($resource === 'price-weeks' && $method === 'POST' && ($parts[1] ?? '') === 'decide') $action = 'approve';
     if (in_array($resource, ADMIN_RESOURCES, true) || ($resource === 'settings' && $action !== 'view')
         || ($resource === 'workflows' && $action !== 'view')) {
         if (!permission_allows($user['permissions'], 'admin', 'manage')) error_response('Forbidden', 403);
-    } elseif (!in_array($resource, ['me', 'my', 'review-notes', 'auth', 'dashboard', 'workflow-instances', 'notifications'], true)
+    } elseif (!in_array($resource, ['me', 'my', 'review-notes', 'auth', 'dashboard', 'workflow-instances', 'notifications', 'team-access'], true)
         && !($resource === 'it-tickets' && !in_array($action, ['manage', 'work'], true))
         && !($resource === 'petty-cash' && in_array($action, ['view', 'create'], true))   // whoever holds a petty-cash float records its expenses; the handler shows people only their own
         && !permission_allows($user['permissions'], $resource, $action)
         && !($action === 'view' && permission_allows($user['permissions'], $resource, 'lookup'))) {   // 'lookup' = may READ the list for own screens, but has no tab for it
         error_response('Forbidden: you do not have permission to ' . $action . ' ' . $resource, 403);
     }
+    // 4b. the department head may have narrowed this person's work to some tabs: no changes through the others
+    require_once __DIR__ . '/dept_access.php';
+    da_enforce($user + ['permissions' => $user['permissions']], $resource, $action);
 
     // 5. audit writes
     if ($method !== 'GET') {

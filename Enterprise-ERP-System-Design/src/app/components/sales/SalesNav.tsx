@@ -4,10 +4,12 @@ import { useAccess } from "../../access";
 
 const TABS: [string, string, string, boolean][] = [
   ["/sales", "Client orders", "طلبات العملاء", true],
+  ["/sales/inbound", "Incoming orders", "الطلبيات الواردة", false],
   ["/sales/shipments", "Shipments", "الشحنات", false],
   ["/sales/invoices", "Tax invoices", "الفواتير الضريبية", false],
   ["/sales/prices", "Prices", "الأسعار", false],
   ["/sales/recalls", "Recalls", "الاستدعاء", false],
+  ["/sales/intake-setup", "Order set-up", "إعداد الطلبيات", false],
 ];
 
 export function SalesNav() {

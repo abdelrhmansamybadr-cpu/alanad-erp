@@ -117,6 +117,13 @@ import { FollowUps } from "./pages/finance/FollowUps";
 import { AccountLedger } from "./pages/finance/AccountLedger";
 import { RecurringEntries } from "./pages/finance/RecurringEntries";
 import { OpeningBalances } from "./pages/finance/OpeningBalances";
+import { TeamAccess } from "./pages/TeamAccess";
+import { InboundOrders } from "./pages/sales/InboundOrders";
+import { InboundOrderDetail } from "./pages/sales/InboundOrderDetail";
+import { IntakeSetup } from "./pages/sales/IntakeSetup";
+import { Sourcing } from "./pages/procurement/Sourcing";
+import { MyBuying } from "./pages/procurement/MyBuying";
+import { PricingWeek } from "./pages/procurement/PricingWeek";
 import { ProductionDashboard } from "./pages/production/ProductionDashboard";
 import { OrderDetail } from "./pages/production/OrderDetail";
 import { SpecList } from "./pages/production/SpecList";
@@ -191,6 +198,13 @@ export const router = createBrowserRouter([
           // Modules whose backend is built in a later phase of the plan
           { path: "sales", Component: ClientOrders },
           { path: "sales/orders/:id", Component: ClientOrderDetail },
+          { path: "sales/inbound", Component: InboundOrders },
+          { path: "sales/inbound/:id", Component: InboundOrderDetail },
+          { path: "sales/intake-setup", Component: IntakeSetup },
+          { path: "procurement/sourcing", Component: Sourcing },
+          { path: "procurement/my-buying", Component: MyBuying },
+          { path: "procurement/pricing", Component: PricingWeek },
+          { path: "team-access", Component: TeamAccess },
           { path: "sales/shipments", Component: Shipments },
           { path: "sales/shipments/:id", Component: ShipmentDetail },
           { path: "sales/invoices", Component: SalesInvoices },

@@ -15,6 +15,8 @@ $pc = db()->prepare("SELECT 1 FROM treasury_accounts WHERE company_id = ? AND cu
 json_response([
     'has_employee' => $hasEmployee,
     'holds_petty_cash' => (bool)$pc->fetchColumn(),
+    'tab_limits' => (function () use ($u) { require_once __DIR__ . '/../core/dept_access.php'; return (object)da_limits((int)$u['company_id'], (int)$u['user_id']); })(),
+    'heads_departments' => (function () use ($u) { require_once __DIR__ . '/../core/dept_access.php'; return da_heads_of((int)$u['company_id'], (int)$u['user_id']); })(),
     'branches' => $branches, 'branch_id' => is_array($u['branch_scope']) && count($u['branch_scope']) === 1 ? $u['branch_scope'][0] : null,
     'id' => $u['user_id'], 'name' => $u['name'], 'email' => $u['email'], 'role' => $u['role'], 'lang' => $u['lang'],
     'must_change_password' => (bool)$u['must_change_password'],
