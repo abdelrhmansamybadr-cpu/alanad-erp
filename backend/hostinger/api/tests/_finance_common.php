@@ -32,7 +32,7 @@ $acct = $mk('fa', $role('sales_accountant')); $mgr = $mk('fm', 2); $mgr2 = $mk('
 $uid = fn(string $p) => (int)$pdo->query("SELECT id FROM users WHERE email = '{$p}_$u@x.com'")->fetchColumn();
 $set = fn(array $s) => http('PUT', '/settings', $s, $admin);
 $set(['dispatch.require_invoice_before_exit' => false, 'dispatch.require_load_check' => false, 'finance.vat_rate_pct' => 15, 'finance.closed_until' => '',
-      'finance.receipt_approval' => true, 'finance.transfer_approval' => true, 'finance.petty_approval' => true, 'finance.credit_check' => 'off']);
+      'finance.receipt_approval' => true, 'finance.purchase_list_auto_approve' => true, 'finance.purchase_list_auto_limit' => 0, 'finance.purchase_list_default_terms' => 'end_of_month', 'production.results_need_store' => false, 'production.destroy_needs_store' => false, 'finance.transfer_approval' => true, 'finance.petty_approval' => true, 'finance.credit_check' => 'off']);
 $pdo->exec("UPDATE companies SET vat_number = '300000000000003', legal_name = 'Al Anad National Co' WHERE id = 1");
 $B1 = (int)http('POST', '/company-branches', ['code' => "FB$u", 'name_en' => "Fin branch $u"], $admin)['json']['id'];
 $tom = http('POST', '/items', ['code' => "FT$u", 'name' => "Fin Tomato $u", 'shelf_life_days' => 7], $admin)['json']['id'];

@@ -12,14 +12,14 @@ const DEPT_TABS = [
         '/accounting/adjustments' => 'ar-refunds', '/accounting/followups' => 'ar-followups', '/accounting/payroll' => 'payroll-runs', '/accounting/assets' => 'fixed-assets',
         '/accounting/ledger' => 'gl-entries', '/accounting/account-ledger' => 'finance-reports', '/accounting/recurring' => 'recurring-journals', '/accounting/budgets' => 'budgets',
         '/accounting/statements' => 'finance-reports', '/accounting/reports' => 'finance-reports', '/accounting/closing' => 'finance-close', '/accounting/opening' => 'opening-balances'],
-    'sales' => ['/sales' => 'client-orders', '/sales/inbound' => 'inbound-orders', '/sales/intake-setup' => 'intake-setup', '/sales/shipments' => 'shipments', '/sales/invoices' => 'sales-invoices',
+    'sales' => ['/sales' => 'client-orders', '/sales/inbound' => 'inbound-orders', '/sales/direct' => 'direct-sales', '/sales/clients' => 'client-overview', '/sales/intake-setup' => 'intake-setup', '/sales/shipments' => 'shipments', '/sales/invoices' => 'sales-invoices',
         '/sales/prices' => 'sales-prices', '/sales/recalls' => 'recalls'],
     'procurement' => ['/procurement' => 'purchase-orders', '/procurement/requests' => 'purchase-requests', '/procurement/purchase-orders' => 'purchase-orders',
         '/procurement/sourcing' => 'sourcing', '/procurement/my-buying' => 'sourcing', '/procurement/pricing' => 'price-weeks', '/procurement/market' => 'market-purchases',
         '/procurement/entry-permits' => 'entry-permits', '/procurement/fleet' => 'vehicles', '/procurement/suppliers' => 'suppliers', '/procurement/prices' => 'supplier-prices'],
     'inventory' => ['/inventory' => 'stock', '/inventory/products' => 'items', '/inventory/warehouses' => 'cold-rooms', '/inventory/use-first' => 'stock', '/inventory/adjustments' => 'stock',
-        '/inventory/movements' => 'stock', '/inventory/receiving' => 'deliveries', '/inventory/sorting' => 'sorting-runs'],
-    'production' => ['/production' => 'prep-orders', '/production/specs' => 'prep-specs', '/production/packing' => 'pack-orders', '/production/food-safety' => 'haccp-logs', '/production/reports' => 'production-reports'],
+        '/inventory/movements' => 'stock', '/inventory/receiving' => 'deliveries', '/inventory/sorting' => 'sorting-runs', '/inventory/returns' => 'supplier-returns'],
+    'production' => ['/production' => 'prep-orders', '/production/queue' => 'prep-orders', '/production/specs' => 'prep-specs', '/production/packing' => 'pack-orders', '/production/food-safety' => 'haccp-logs', '/production/reports' => 'production-reports'],
     'hr' => ['/hr' => 'hr-expiry', '/hr/employees' => 'employees', '/hr/leave' => 'hr-leaves', '/hr/expiry' => 'hr-expiry'],
 ];
 

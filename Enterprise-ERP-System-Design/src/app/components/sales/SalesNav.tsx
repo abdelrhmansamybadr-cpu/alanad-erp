@@ -5,6 +5,8 @@ import { useAccess } from "../../access";
 const TABS: [string, string, string, boolean][] = [
   ["/sales", "Client orders", "طلبات العملاء", true],
   ["/sales/inbound", "Incoming orders", "الطلبيات الواردة", false],
+  ["/sales/direct", "Direct sale", "البيع المباشر", false],
+  ["/sales/clients", "Client companies", "الشركات العميلة", false],
   ["/sales/shipments", "Shipments", "الشحنات", false],
   ["/sales/invoices", "Tax invoices", "الفواتير الضريبية", false],
   ["/sales/prices", "Prices", "الأسعار", false],

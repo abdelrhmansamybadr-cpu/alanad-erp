@@ -61,6 +61,9 @@ function pur_save_lines(int $cid, int $prId, mixed $lines): void {
 
 function pur_pr_create(array $u, array $b): array {
     $cid = (int)$u['company_id'];
+    // only the store sends purchase needs to purchasing (setting procurement.only_store_requests); the admin always may
+    if (wf_setting($cid, 'procurement.only_store_requests', '1') === '1' && !permission_allows($u['permissions'], 'inbound-orders', 'store') && !permission_allows($u['permissions'], 'admin', 'manage'))
+        error_response('Only the store sends purchase needs to purchasing', 403);
     db()->beginTransaction();
     try {
         $number = crud_next_number('PR', 'purchase_requests', $cid);

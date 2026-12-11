@@ -28,8 +28,10 @@ function sr_create_list(array $u, array $b): array {
         db()->commit();
     } catch (Throwable $e) { if (db()->inTransaction()) db()->rollBack(); throw $e; }
     $list = sr_detail($u, $id, true);
+    op_list_created($cid, $id, (float)$list['totals']['expected_cost']);     // Finance approves before anybody buys (or the auto rule does)
+    $list = sr_detail($u, $id, true);
     nt_to_permission($cid, 'sourcing', 'approve', 'purchase_list', "New purchase list $number", count($b['lines']) . ' items to buy' . (!empty($b['customer_name']) ? ' for ' . $b['customer_name'] : '') . (!empty($b['needed_by']) ? ', needed by ' . $b['needed_by'] : '') . '.', ['sourcing_list_id' => $id], (int)$u['user_id']);
-    nt_to_permission($cid, 'sourcing', 'buy', 'purchase_list', "New purchase list $number", 'New items to buy are waiting.', ['sourcing_list_id' => $id], (int)$u['user_id']);
+    if (op_list_ready($list)[0]) nt_to_permission($cid, 'sourcing', 'buy', 'purchase_list', "New purchase list $number", 'New items to buy are waiting.', ['sourcing_list_id' => $id], (int)$u['user_id']);
     return $list;
 }
 function sr_row(int $cid, int $id): array {
@@ -49,7 +51,14 @@ function sr_detail(array $u, int $id, bool $asHead): array {
     foreach ($q->fetchAll() as $l) {
         foreach (['need_kg', 'stock_extra_kg', 'expected_price_per_kg', 'max_price_per_kg', 'sell_price_per_kg'] as $f) $l[$f] = $l[$f] !== null ? (float)$l[$f] : null;
         $buys->execute([$l['id']]);
-        $bl = array_map(function ($b) { foreach (['kg_for_order', 'price_order_per_kg', 'kg_for_stock', 'price_stock_per_kg', 'extra_kg'] as $f) $b[$f] = (float)$b[$f]; return $b; }, $buys->fetchAll());
+        $bl = array_map(function ($b) { foreach (['kg_for_order', 'price_order_per_kg', 'kg_for_stock', 'price_stock_per_kg', 'extra_kg', 'returned_kg'] as $f) $b[$f] = (float)$b[$f]; return $b; }, $buys->fetchAll());
+        foreach ($bl as &$bb) {                                   // what went back to the seller is no longer bought: the order part first
+            $ret = (float)$bb['returned_kg'];
+            $bb['kg_for_order_bought'] = $bb['kg_for_order']; $bb['kg_for_stock_bought'] = $bb['kg_for_stock'];
+            $bb['kg_for_order'] = round(max(0, $bb['kg_for_order'] - $ret), 3);
+            $bb['kg_for_stock'] = round(max(0, $bb['kg_for_stock'] - max(0, $ret - $bb['kg_for_order_bought'])), 3);
+        }
+        unset($bb);
         $ok = array_filter($bl, fn($b) => $b['status'] !== 'Rejected');
         $l['bought_order_kg'] = round(array_sum(array_column($ok, 'kg_for_order')), 3);
         $l['bought_stock_kg'] = round(array_sum(array_column($ok, 'kg_for_stock')), 3);
@@ -69,6 +78,9 @@ function sr_detail(array $u, int $id, bool $asHead): array {
     }
     $r['lines'] = $lines;
     $r['done'] = !array_filter($lines, fn($l) => $l['remaining_kg'] > 0.0005);
+    [$r['ready'], $r['waiting_for']] = op_list_ready($r);
+    foreach (['approved_amount'] as $f) $r[$f] = $r[$f] !== null ? (float)$r[$f] : null;
+    if (!$asHead) unset($r['approved_amount']);
     $r['totals'] = ['expected_cost' => round($expCost, 2), 'expected_complete' => $known];
     if ($asHead) $r['totals'] += ['revenue_bought' => round($rev, 2), 'order_cost' => round($cost, 2), 'stock_cost' => round($stockCost, 2),
                                    'profit' => round($rev - $cost, 2), 'margin_pct' => $rev > 0 ? round(($rev - $cost) / $rev * 100, 1) : null];
@@ -90,6 +102,7 @@ function sr_my_lines(array $u): array {
     $out = [];
     foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $lid) {
         $d = sr_detail($u, (int)$lid, false);
+        if (!$d['ready']) continue;                                  // Finance has not released it yet
         $d['lines'] = array_values(array_filter($d['lines'], fn($l) => ($l['buyer_id'] === null || (int)$l['buyer_id'] === (int)$u['user_id']) && ($l['remaining_kg'] > 0.0005 || $l['remaining_stock_kg'] > 0.0005 || $l['pending_extra'])));
         if ($d['lines']) $out[] = $d;
     }
@@ -118,6 +131,8 @@ function sr_buy(array $u, int $lineId, array $b): array {
     $cid = (int)$u['company_id'];
     $l = sr_line($cid, $lineId);
     if ($l['list_status'] !== 'Open') error_response('This list is closed', 409);
+    [$ready, $why] = op_list_ready(sr_row($cid, (int)$l['list_id']));
+    if (!$ready) error_response($why, 409);
     if ($l['buyer_id'] !== null && (int)$l['buyer_id'] !== (int)$u['user_id']) error_response('This item is given to another buyer', 403);
     $sup = db()->prepare('SELECT id FROM suppliers WHERE id = ? AND company_id = ? AND is_active = 1'); $sup->execute([(int)($b['supplier_id'] ?? 0), $cid]);
     if (!$sup->fetchColumn()) error_response('Choose the trader / farm (supplier) you bought from', 422);
@@ -181,7 +196,7 @@ function sr_to_market(array $buyer, int $buyId): void {
         'lines' => [['item_id' => (int)$b['item_id'], 'qty_kg' => round($kg, 3), 'offer_price' => $price]]]);
     db()->prepare('UPDATE sourcing_buys SET market_purchase_id = ? WHERE id = ?')->execute([$mp['id'], $buyId]);
     $lid = db()->query('SELECT list_id FROM sourcing_lines WHERE id = ' . (int)$b['line_id'])->fetchColumn();
-    $left = db()->prepare("SELECT COUNT(*) FROM sourcing_lines l WHERE l.list_id = ? AND l.need_kg > (SELECT COALESCE(SUM(x.kg_for_order), 0) FROM sourcing_buys x WHERE x.line_id = l.id AND x.status <> 'Rejected') + 0.0005");
+    $left = db()->prepare("SELECT COUNT(*) FROM sourcing_lines l WHERE l.list_id = ? AND l.need_kg > (SELECT COALESCE(SUM(GREATEST(0, x.kg_for_order - x.returned_kg)), 0) FROM sourcing_buys x WHERE x.line_id = l.id AND x.status <> 'Rejected') + 0.0005");
     $left->execute([$lid]);
     if (!(int)$left->fetchColumn()) {
         db()->prepare("UPDATE sourcing_lists SET status = 'Done' WHERE id = ?")->execute([$lid]);
@@ -189,3 +204,4 @@ function sr_to_market(array $buyer, int $buyId): void {
         nt_to_permission($cid, 'sourcing', 'approve', 'list_done', "Purchase list $num is bought", 'Everything the order needed has been bought. See the profit on the list.', ['sourcing_list_id' => (int)$lid]);
     }
 }
+require_once __DIR__ . '/operations.php';   // Finance approval of lists, returns to sellers

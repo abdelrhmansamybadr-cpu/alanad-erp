@@ -10,6 +10,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useApi, post } from "../../hooks/useApi";
 import { ErrorBox, selectClass, nm } from "../../components/inventory/common";
 import { ProcurementNav } from "../../components/procurement/common";
+import { FinanceListPanel } from "../../components/operations/panels";
 
 export interface Buy { id: number; buyer_name: string; supplier_name: string; market_name: string; kg_for_order: number; price_order_per_kg: number; kg_for_stock: number; price_stock_per_kg: number; extra_kg: number; extra_reason: string | null; status: string; mp_number: string | null; mp_status: string | null; created_at: string }
 export interface SLine { id: number; item_id: number; item_name: string; item_name_ar: string | null; need_kg: number; stock_extra_kg: number; extra_reason: string | null; expected_price_per_kg: number | null; max_price_per_kg?: number | null;
@@ -55,7 +56,7 @@ export function Sourcing() {
                 <TableCell className="font-mono">{l.number}</TableCell><TableCell>{l.customer_name ?? "—"}</TableCell><TableCell dir="ltr" className="text-sm">{l.needed_by ?? "—"}</TableCell>
                 <TableCell dir="ltr" className="font-mono">{n2(l.totals.expected_cost)}</TableCell>
                 {head && <TableCell dir="ltr" className={`font-mono ${(l.totals.profit ?? 0) < 0 ? "text-red-700" : "text-emerald-700"}`}>{n2(l.totals.profit)}{l.totals.margin_pct !== null && l.totals.margin_pct !== undefined ? ` (${l.totals.margin_pct}%)` : ""}</TableCell>}
-                <TableCell><Badge className={l.status === "Done" ? "bg-emerald-600 hover:bg-emerald-600" : "bg-sky-600 hover:bg-sky-600"}>{l.status === "Done" ? T("Bought", "تم الشراء") : T("Buying", "قيد الشراء")}</Badge></TableCell>
+                <TableCell><Badge className={l.status === "Done" ? "bg-emerald-600 hover:bg-emerald-600" : l.status === "Cancelled" ? "bg-slate-500 hover:bg-slate-500" : (l as any).ready ? "bg-sky-600 hover:bg-sky-600" : "bg-amber-500 hover:bg-amber-500"}>{l.status === "Done" ? T("Bought", "تم الشراء") : l.status === "Cancelled" ? T("Cancelled", "ملغاة") : (l as any).ready ? T("Buying", "قيد الشراء") : T("Waiting for Finance", "بانتظار المالية")}</Badge></TableCell>
               </TableRow>
             ))}
             {lists.data && lists.data.length === 0 && <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">{T("No lists", "لا توجد قوائم")}</TableCell></TableRow>}
@@ -69,6 +70,7 @@ export function Sourcing() {
             <h2 className="text-xl font-semibold">{d.data.number} · {d.data.customer_name}</h2>
             {d.data.store_note && <span className="text-sm text-muted-foreground">{T("Store", "المخزن")}: {d.data.store_note}</span>}
           </div>
+          <FinanceListPanel l={d.data as any} reload={() => { d.reload(); lists.reload(); }} />
           {head && d.data.totals.revenue_bought !== undefined && (
             <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-sm">
               {[[T("Customer pays (bought kg)", "يدفع العميل (الكمية المشتراة)"), d.data.totals.revenue_bought], [T("Cost of the order kg", "تكلفة كمية الطلبية"), d.data.totals.order_cost], [T("Profit", "الربح"), d.data.totals.profit],

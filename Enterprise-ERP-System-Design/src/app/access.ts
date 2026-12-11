@@ -21,7 +21,8 @@ const PATH_RESOURCE: [string, string, string?][] = [
   ["/accounting/treasury", "treasury"], ["/accounting/reconciliation", "treasury"], ["/accounting/petty-cash", "petty-cash"], ["/accounting/payroll", "payroll-runs"],
   ["/accounting/assets", "fixed-assets"], ["/accounting/budgets", "budgets"], ["/accounting/statements", "finance-reports"], ["/accounting/closing", "finance-close"],
   ["/accounting/adjustments", "ar-refunds"], ["/accounting/followups", "ar-followups"], ["/accounting/account-ledger", "finance-reports"], ["/accounting/recurring", "recurring-journals"], ["/accounting/opening", "opening-balances"], ["/accounting", "ap-invoices"],
-  ["/sales/inbound", "inbound-orders"], ["/sales/intake-setup", "intake-setup"],
+  ["/sales/inbound", "inbound-orders"], ["/sales/intake-setup", "intake-setup"], ["/sales/direct", "direct-sales"], ["/sales/clients", "client-overview"],
+  ["/inventory/returns", "supplier-returns"], ["/production/queue", "prep-orders"],
   ["/procurement/sourcing", "sourcing"], ["/procurement/my-buying", "sourcing", "buy"], ["/procurement/pricing", "price-weeks"],
   ["/sales/shipments", "shipments"], ["/sales/invoices", "sales-invoices"], ["/sales/prices", "sales-prices"], ["/sales/recalls", "recalls"], ["/sales", "client-orders"],
   ["/hr/employees", "employees"], ["/hr/leave", "hr-leaves"], ["/hr/expiry", "hr-expiry"], ["/hr", "hr-expiry"],
@@ -40,13 +41,13 @@ function rule(path: string): [string, string] | null {
 
 /** The tabs of each work module, in the order of the module's tab bar. The sidebar opens the first one the person may see. */
 export const MODULE_TABS: Record<string, string[]> = {
-  inventory: ["/inventory", "/inventory/products", "/inventory/warehouses", "/inventory/use-first", "/inventory/adjustments", "/inventory/movements", "/inventory/receiving", "/inventory/sorting"],
+  inventory: ["/inventory", "/inventory/products", "/inventory/warehouses", "/inventory/use-first", "/inventory/adjustments", "/inventory/movements", "/inventory/receiving", "/inventory/sorting", "/inventory/returns"],
   procurement: ["/procurement", "/procurement/requests", "/procurement/purchase-orders", "/procurement/sourcing", "/procurement/my-buying", "/procurement/pricing", "/procurement/market", "/procurement/entry-permits", "/procurement/fleet", "/procurement/suppliers", "/procurement/prices"],
-  production: ["/production", "/production/specs", "/production/packing", "/production/food-safety", "/production/reports"],
+  production: ["/production", "/production/specs", "/production/packing", "/production/food-safety", "/production/reports", "/production/queue"],
   accounting: ["/accounting", "/accounting/invoices", "/accounting/payments", "/accounting/receipts", "/accounting/credit-notes", "/accounting/treasury", "/accounting/reconciliation", "/accounting/petty-cash",
     "/accounting/payroll", "/accounting/assets", "/accounting/ledger", "/accounting/budgets", "/accounting/statements", "/accounting/reports", "/accounting/closing",
     "/accounting/adjustments", "/accounting/followups", "/accounting/account-ledger", "/accounting/recurring", "/accounting/opening"],
-  sales: ["/sales", "/sales/inbound", "/sales/intake-setup", "/sales/shipments", "/sales/invoices", "/sales/prices", "/sales/recalls"],
+  sales: ["/sales", "/sales/inbound", "/sales/direct", "/sales/clients", "/sales/intake-setup", "/sales/shipments", "/sales/invoices", "/sales/prices", "/sales/recalls"],
   hr: ["/hr", "/hr/employees", "/hr/leave", "/hr/expiry"],
   reports: ["/reports"],
 };

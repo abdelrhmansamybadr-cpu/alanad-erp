@@ -124,6 +124,10 @@ import { IntakeSetup } from "./pages/sales/IntakeSetup";
 import { Sourcing } from "./pages/procurement/Sourcing";
 import { MyBuying } from "./pages/procurement/MyBuying";
 import { PricingWeek } from "./pages/procurement/PricingWeek";
+import { SupplierReturns } from "./pages/inventory/SupplierReturns";
+import { PrepQueue } from "./pages/production/PrepQueue";
+import { DirectSale } from "./pages/sales/DirectSale";
+import { ClientCompanies } from "./pages/sales/ClientCompanies";
 import { ProductionDashboard } from "./pages/production/ProductionDashboard";
 import { OrderDetail } from "./pages/production/OrderDetail";
 import { SpecList } from "./pages/production/SpecList";
@@ -205,6 +209,10 @@ export const router = createBrowserRouter([
           { path: "procurement/my-buying", Component: MyBuying },
           { path: "procurement/pricing", Component: PricingWeek },
           { path: "team-access", Component: TeamAccess },
+          { path: "inventory/returns", Component: SupplierReturns },
+          { path: "production/queue", Component: PrepQueue },
+          { path: "sales/direct", Component: DirectSale },
+          { path: "sales/clients", Component: ClientCompanies },
           { path: "sales/shipments", Component: Shipments },
           { path: "sales/shipments/:id", Component: ShipmentDetail },
           { path: "sales/invoices", Component: SalesInvoices },

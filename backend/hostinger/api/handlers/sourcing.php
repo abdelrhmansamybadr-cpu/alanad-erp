@@ -11,7 +11,15 @@ $u = $GLOBALS['auth_user']; $cid = (int)$u['company_id']; $m = $GLOBALS['method'
 $seg = $parts[1] ?? ''; $id = (int)($parts[2] ?? 0); $act = $parts[3] ?? '';
 if ($m === 'GET' && $seg === 'my') json_response(sr_my_lines($u));
 if ($m === 'GET' && $seg === 'buyers') { $ids = nt_users_with($cid, 'sourcing', 'buy'); if (!$ids) json_response([]); json_response(db()->query('SELECT id, name FROM users WHERE id IN (' . implode(',', $ids) . ') ORDER BY name')->fetchAll()); }
+if ($m === 'GET' && ctype_digit($seg) && ($parts[2] ?? '') === 'proof') {
+    $q = db()->prepare("SELECT a.file_name, a.mime, a.data FROM sourcing_lists s JOIN attachments a ON a.id = s.proof_attachment_id WHERE s.id = ? AND s.company_id = ?"); $q->execute([(int)$seg, $cid]);
+    $f = $q->fetch();
+    if (!$f) error_response('No transfer photo yet', 404);
+    header('Content-Type: ' . $f['mime']); header('Content-Disposition: inline; filename="' . preg_replace('/[^\w.\-]/u', '_', $f['file_name']) . '"'); echo $f['data']; exit;
+}
 if ($m === 'GET' && ctype_digit($seg)) json_response(sr_detail($u, (int)$seg, sr_head($u)));
+if ($m === 'POST' && ctype_digit($seg) && ($parts[2] ?? '') === 'finance') json_response(op_list_decide($u, (int)$seg, $b));   // {action: approve|reject, payment_terms, payment_days?, note?}
+if ($m === 'POST' && ctype_digit($seg) && ($parts[2] ?? '') === 'proof') json_response(op_list_proof($u, (int)$seg, $b));      // {file_base64, file_name}
 if ($m === 'GET') json_response(sr_lists($u, $_GET));
 if ($m === 'POST' && $seg === 'lines' && $id && $act === 'assign') json_response(sr_assign($u, $id, $b));
 if ($m === 'POST' && $seg === 'lines' && $id && $act === 'buy') json_response(sr_buy($u, $id, $b));

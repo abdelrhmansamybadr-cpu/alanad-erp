@@ -14,6 +14,7 @@ import { API_BASE, tokenStorage } from "../../services/api";
 import { ErrorBox, Field, selectClass, nm } from "../../components/inventory/common";
 import { SalesNav } from "../../components/sales/SalesNav";
 import { IO_STATUS } from "./InboundOrders";
+import { FinanceStopPanel } from "../../components/operations/panels";
 
 interface Line { id?: number; line_no?: number; raw_name: string; item_id: number | null; item_name?: string; item_name_ar?: string | null; qty: number; unit: string; kg_per_unit: number; qty_kg?: number;
   customer_price: number | null; customer_price_per: "unit" | "kg"; sell_price_per_kg?: number | null; expected_buy_per_kg?: number | null; max_buy_per_kg?: number | null; confidence?: number | null;
@@ -83,6 +84,7 @@ export function InboundOrderDetail() {
         {d.reject_reason && <p className="text-sm mt-2 text-red-700">{T("Not accepted", "مرفوضة")}: {d.reject_reason}</p>}
       </div>
       <ErrorBox message={error} />
+      <FinanceStopPanel d={d as any} reload={o.reload} />
 
       <div className={`grid gap-6 ${pdf ? "xl:grid-cols-[2fr_3fr]" : ""}`}>
         {pdf && <Card className="p-2 h-[70vh]"><iframe title="order pdf" src={pdf} className="w-full h-full rounded" /></Card>}

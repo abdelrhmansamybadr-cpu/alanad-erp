@@ -15,6 +15,7 @@ import { ErrorBox, Field, fmtKg, selectClass, ColdRoom, nm } from "../../compone
 import { StatusBadge } from "../../components/procurement/common";
 import { fmtWait } from "./GoodsReceipts";
 import { ThreePeople, ThreeDelivery } from "../../components/inventory/ThreePeople";
+import { GatePanel } from "../../components/operations/panels";
 
 interface DLine {
   id: number; item_id: number; item_name: string; item_name_ar: string | null; grade: string; received_kg: number; rejected_kg: number;
@@ -118,6 +119,7 @@ export function DeliveryDetail() {
         <Back className="h-4 w-4" />{isRTL ? "كل الشاحنات" : "All deliveries"}
       </Link>
       <ErrorBox message={dq.error || error} />
+      {d && <GatePanel d={d as any} reload={dq.reload} />}
 
       {d && (
         <>

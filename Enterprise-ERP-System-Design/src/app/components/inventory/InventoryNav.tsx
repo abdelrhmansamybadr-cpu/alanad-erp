@@ -11,6 +11,7 @@ const TABS: [string, string, string, boolean][] = [
   ["/inventory/movements", "Ledger", "سجل الحركة", false],
   ["/inventory/receiving", "Receiving", "الاستلام والجودة", false],
   ["/inventory/sorting", "Sorting", "الفرز", false],
+  ["/inventory/returns", "Returns to sellers", "المرتجعات للبائعين", false],
 ];
 
 export function InventoryNav() {

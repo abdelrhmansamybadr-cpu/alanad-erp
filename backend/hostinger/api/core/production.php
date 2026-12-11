@@ -116,8 +116,14 @@ function prod_create(array $u, array $b): array {
     $spec = prod_spec_row($cid, (int)($b['spec_id'] ?? 0));
     if (!(int)$spec['is_active']) error_response('This specification is not active', 409);
     $kg = prod_num($b['planned_input_kg'] ?? null, 'planned_input_kg');
+    $co = null;                                                     // the client order this preparation is for (the head of preparation works from the orders)
+    if (!empty($b['client_order_id'])) {
+        $c = db()->prepare("SELECT id FROM client_orders WHERE id = ? AND company_id = ? AND status NOT IN ('Cancelled','Closed')"); $c->execute([(int)$b['client_order_id'], $cid]);
+        if (!$c->fetchColumn()) error_response('Client order not found (or closed)', 422);
+        $co = (int)$b['client_order_id'];
+    }
     $number = crud_next_number('PRP', 'prep_orders', $cid);
-    db()->prepare('INSERT INTO prep_orders (company_id, number, spec_id, planned_input_kg, notes, created_by, branch_id) VALUES (?,?,?,?,?,?,?)')->execute([$cid, $number, $spec['id'], round($kg, 3), prod_text($b['notes'] ?? null, 1000), $u['user_id'], !empty($b['branch_id']) ? branch_validate($cid, (int)$b['branch_id']) : branch_default($cid)]);
+    db()->prepare('INSERT INTO prep_orders (company_id, number, spec_id, client_order_id, planned_input_kg, notes, created_by, branch_id) VALUES (?,?,?,?,?,?,?,?)')->execute([$cid, $number, $spec['id'], $co, round($kg, 3), prod_text($b['notes'] ?? null, 1000), $u['user_id'], !empty($b['branch_id']) ? branch_validate($cid, (int)$b['branch_id']) : branch_default($cid)]);
     return prod_detail($cid, (int)db()->lastInsertId());
 }
 
@@ -263,6 +269,7 @@ function prod_sign_off(array $u, int $id, array $b): array {
     $o = prod_row($cid, $id);
     if ($o['status'] !== 'Awaiting_Inspection') error_response('There is nothing to sign off (this order is ' . $o['status'] . ')', 409);
     if ((int)$o['results_by'] === (int)$u['user_id'] && wf_setting($cid, 'workflow.maker_not_checker', '1') === '1') error_response('You entered the results: another person must do the final inspection', 403);
+    if (wf_setting($cid, 'production.results_need_store', '1') === '1' && empty($o['store_accepted_by'])) error_response('The store must accept the weights and grades first', 409);
     $spec = prod_spec_row($cid, (int)$o['spec_id']);
     $outs = db()->prepare('SELECT * FROM prep_outputs WHERE order_id = ?'); $outs->execute([$id]); $outs = $outs->fetchAll();
     $waste = db()->prepare('SELECT * FROM prep_waste WHERE order_id = ?'); $waste->execute([$id]); $waste = $waste->fetchAll();
@@ -340,6 +347,7 @@ function prod_waste_decide(array $u, int $orderId, int $wid, array $b): array {
     $w = $st->fetch();
     if (!$w) error_response('Waste line not found', 404);
     if ($w['status'] !== 'Pending') error_response('This waste line is not waiting for approval (it is ' . $w['status'] . ')', 409);
+    if (($b['action'] ?? '') === 'approve' && $w['decision'] === 'destroy' && wf_setting($cid, 'production.destroy_needs_store', '1') === '1' && empty($w['store_approved_by'])) error_response('The store must permit destroying these goods first', 409);
     if ((int)$o['inspected_by'] === (int)$u['user_id'] && wf_setting($cid, 'workflow.maker_not_checker', '1') === '1') error_response('You signed off this order: another person must approve the write-off', 403);
     $action = $b['action'] ?? '';
     $note = prod_text($b['note'] ?? null);

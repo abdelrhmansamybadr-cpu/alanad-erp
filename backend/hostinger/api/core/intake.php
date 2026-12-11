@@ -190,6 +190,7 @@ function ix_confirm(array $u, int $id): array {
     $cid = (int)$u['company_id'];
     $r = ix_detail($cid, $id);
     if ($r['status'] !== 'New') error_response('This order is already ' . $r['status'], 409);
+    if ((int)$r['finance_hold']) error_response('Finance has stopped this order: ' . $r['finance_hold_reason'], 409);
     if (!$r['customer_id']) error_response('Choose the customer first', 422);
     if (!$r['lines']) error_response('The order has no lines', 422);
     foreach ($r['lines'] as $l) {
@@ -230,6 +231,7 @@ function ix_store_send(array $u, int $id, array $b): array {
     $r = ix_detail($cid, $id);
     if ($r['status'] !== 'Confirmed') error_response('Confirm the order first', 409);
     if ($r['store_status'] !== 'Waiting') error_response('The store has already answered for this order', 409);
+    if ((int)$r['finance_hold']) error_response('Finance has stopped this order: ' . $r['finance_hold_reason'], 409);
     $chk = co_check($cid, (int)$r['client_order_id']);
     $short = []; foreach ($chk['lines'] as $l) if ($l['shortage_kg'] > 0.0005) $short[(int)$l['item_id']] = ($short[(int)$l['item_id']] ?? 0) + $l['shortage_kg'];
     $extras = [];
@@ -280,10 +282,12 @@ function ix_save_profile(array $u, array $b): array {
     $m = isset($b['target_margin_pct']) && $b['target_margin_pct'] !== '' ? (float)$b['target_margin_pct'] : null;
     if ($m !== null && ($m < 0 || $m >= 100)) error_response('The margin must be between 0 and 99 %', 422);
     $box = isset($b['default_box_kg']) && $b['default_box_kg'] !== '' ? (float)$b['default_box_kg'] : null;
+    $grade = isset($b['contract_grade']) && $b['contract_grade'] !== '' ? strtoupper((string)$b['contract_grade']) : null;
+    if ($grade !== null && !in_array($grade, ['A', 'B', 'C'], true)) error_response('contract_grade must be A (high), B (second) or C (low)', 422);
     if ($box !== null && $box <= 0) error_response('The box weight must be above zero', 422);
-    db()->prepare('INSERT INTO intake_profiles (company_id, customer_id, sender_emails, target_margin_pct, default_box_kg, contract_ref, contract_notes, is_active) VALUES (?,?,?,?,?,?,?,?)
-                   ON DUPLICATE KEY UPDATE sender_emails = VALUES(sender_emails), target_margin_pct = VALUES(target_margin_pct), default_box_kg = VALUES(default_box_kg), contract_ref = VALUES(contract_ref), contract_notes = VALUES(contract_notes), is_active = VALUES(is_active)')
-        ->execute([$cid, (int)$b['customer_id'], ix_text($b['sender_emails'] ?? null, 2000), $m, $box, ix_text($b['contract_ref'] ?? null, 100), ix_text($b['contract_notes'] ?? null, 4000), isset($b['is_active']) && !$b['is_active'] ? 0 : 1]);
+    db()->prepare('INSERT INTO intake_profiles (company_id, customer_id, sender_emails, target_margin_pct, default_box_kg, contract_grade, contract_ref, contract_notes, is_active) VALUES (?,?,?,?,?,?,?,?,?)
+                   ON DUPLICATE KEY UPDATE sender_emails = VALUES(sender_emails), target_margin_pct = VALUES(target_margin_pct), default_box_kg = VALUES(default_box_kg), contract_grade = VALUES(contract_grade), contract_ref = VALUES(contract_ref), contract_notes = VALUES(contract_notes), is_active = VALUES(is_active)')
+        ->execute([$cid, (int)$b['customer_id'], ix_text($b['sender_emails'] ?? null, 2000), $m, $box, $grade, ix_text($b['contract_ref'] ?? null, 100), ix_text($b['contract_notes'] ?? null, 4000), isset($b['is_active']) && !$b['is_active'] ? 0 : 1]);
     return ix_setup($cid);
 }
 function ix_save_weight(array $u, array $b): array {

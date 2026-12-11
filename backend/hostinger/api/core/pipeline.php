@@ -15,7 +15,7 @@ const RESOURCE_MODULE = [
     'items' => 'stock', 'item-groups' => 'stock', 'uom' => 'stock', 'brands' => 'stock',
     'warehouses' => 'stock', 'cold-rooms' => 'stock', 'stock' => 'stock', 'item-batches' => 'stock', 'unit-conversions' => 'stock',
     'alarms' => 'stock', 'quality-holds' => 'stock', 'deliveries' => 'quality',
-    'ap-invoices' => 'finance', 'ap-payments' => 'finance', 'gl-accounts' => 'finance', 'gl-entries' => 'finance', 'finance-reports' => 'finance', 'ar-receipts' => 'finance', 'ar-credit-notes' => 'finance', 'treasury' => 'finance', 'petty-cash' => 'finance', 'finance-close' => 'finance', 'fixed-assets' => 'finance', 'budgets' => 'finance', 'payroll-runs' => 'finance', 'opening-balances' => 'finance', 'ar-refunds' => 'finance', 'ar-write-offs' => 'finance', 'ap-debit-notes' => 'finance', 'recurring-journals' => 'finance', 'ar-followups' => 'finance', 'inbound-orders' => 'sales', 'intake-setup' => 'sales', 'sourcing' => 'purchase', 'price-weeks' => 'purchase',
+    'ap-invoices' => 'finance', 'ap-payments' => 'finance', 'gl-accounts' => 'finance', 'gl-entries' => 'finance', 'finance-reports' => 'finance', 'ar-receipts' => 'finance', 'ar-credit-notes' => 'finance', 'treasury' => 'finance', 'petty-cash' => 'finance', 'finance-close' => 'finance', 'fixed-assets' => 'finance', 'budgets' => 'finance', 'payroll-runs' => 'finance', 'opening-balances' => 'finance', 'ar-refunds' => 'finance', 'ar-write-offs' => 'finance', 'ap-debit-notes' => 'finance', 'recurring-journals' => 'finance', 'ar-followups' => 'finance', 'inbound-orders' => 'sales', 'intake-setup' => 'sales', 'sourcing' => 'purchase', 'price-weeks' => 'purchase', 'supplier-returns' => 'stock', 'direct-sales' => 'sales', 'client-overview' => 'sales',
     'prep-specs' => 'manufacturing', 'prep-orders' => 'manufacturing', 'haccp-logs' => 'manufacturing', 'production-reports' => 'manufacturing',
     'leads' => 'crm', 'deals' => 'crm', 'contacts' => 'crm', 'organizations' => 'crm', 'addresses' => 'crm',
     'accounts' => 'finance', 'journal-entries' => 'finance', 'bank-accounts' => 'finance', 'currencies' => 'finance',
@@ -152,6 +152,12 @@ function pipeline_run(string $resource, string $method, ?string $id, array $part
     if ($resource === 'entry-permits' && $method === 'POST' && in_array($parts[2] ?? '', ['issue', 'enter'], true)) $action = 'gate';             // the gate officer
     if ($resource === 'deliveries' && $method === 'POST' && ($parts[2] ?? '') === 'count') $action = 'count';                                     // the counter
     if ($resource === 'deliveries' && $method === 'POST' && in_array($parts[2] ?? '', ['finance-check', 'route'], true)) $action = 'finance';    // the Finance person at the gate
+    if ($resource === 'deliveries' && $method === 'POST') { $sub = $parts[2] ?? ''; if (in_array($sub, ['store-quality', 'gate-sort-decide'], true)) $action = 'store'; elseif ($sub === 'return-deal') $action = 'deal'; elseif ($sub === 'gate-sort') $action = 'sort'; }
+    if ($resource === 'deliveries' && $method === 'GET' && !permission_allows($user['permissions'], 'deliveries', 'view'))   // the gate roles read the deliveries they work on
+        foreach (['store', 'sort', 'deal'] as $gateAct) if (permission_allows($user['permissions'], 'deliveries', $gateAct)) { $action = $gateAct; break; }
+    if ($resource === 'supplier-returns' && $method === 'POST') $action = ($parts[1] ?? '') === 'reject-lot' ? 'create' : 'store';
+    if ($resource === 'prep-orders' && $method === 'POST' && (($parts[2] ?? '') === 'store-accept' || ($parts[4] ?? '') === 'store-approve')) $action = 'store';
+    if ($resource === 'prep-orders' && $method === 'GET' && ($parts[1] ?? '') === 'queue' && !permission_allows($user['permissions'], 'prep-orders', 'view') && permission_allows($user['permissions'], 'prep-orders', 'store')) $action = 'store';
     if ($resource === 'sorting-runs' && $method === 'POST' && in_array($parts[2] ?? '', ['sign-off', 'incident'], true)) $action = 'signoff';   // the quality person
     if ($resource === 'pack-orders' && $method === 'POST' && ($parts[2] ?? '') === 'decide') $action = 'decide';   // the head of preparation chooses the box size
     if ($resource === 'shipments' && $method === 'POST') {                                                     // each step of the dispatch has its own right
@@ -160,10 +166,10 @@ function pipeline_run(string $resource, string $method, ?string $id, array $part
     }
     if ($resource === 'it-tickets' && $method === 'POST') { $sub = $parts[2] ?? ''; if ($sub === 'assign') $action = 'manage'; elseif ($sub === 'status') $action = 'work'; }   // everything else: any signed-in person (the handler shows people only their own tickets)
     if ($resource === 'purchase-requests' && $action === 'delete') $action = 'edit';   // a requester may remove their own unsubmitted draft (the handler checks ownership and status)
-    if ($resource === 'inbound-orders' && $method === 'POST') { $sub = $parts[2] ?? ''; if (in_array($sub, ['confirm', 'reject'], true)) $action = 'approve'; elseif ($sub === 'store-send') $action = 'store'; }
+    if ($resource === 'inbound-orders' && $method === 'POST') { $sub = $parts[2] ?? ''; if (in_array($sub, ['confirm', 'reject'], true)) $action = 'approve'; elseif ($sub === 'store-send') $action = 'store'; elseif (in_array($sub, ['stop', 'resume'], true)) $action = 'finance'; }
     if ($resource === 'inbound-orders' && $method === 'GET' && !permission_allows($user['permissions'], 'inbound-orders', 'view') && permission_allows($user['permissions'], 'inbound-orders', 'store')) $action = 'store';
     if ($resource === 'sourcing') { $sub = $parts[1] ?? ''; $act3 = $parts[3] ?? '';
-        if ($method === 'POST') $action = $act3 === 'buy' ? 'buy' : 'approve';
+        if ($method === 'POST') $action = $act3 === 'buy' ? 'buy' : (in_array($parts[2] ?? '', ['finance', 'proof'], true) ? 'finance' : 'approve');
         elseif ($sub === 'my' || (!permission_allows($user['permissions'], 'sourcing', 'view') && permission_allows($user['permissions'], 'sourcing', 'buy'))) $action = 'buy'; }
     if ($resource === 'price-weeks' && $method === 'POST' && ($parts[1] ?? '') === 'decide') $action = 'approve';
     if (in_array($resource, ADMIN_RESOURCES, true) || ($resource === 'settings' && $action !== 'view')

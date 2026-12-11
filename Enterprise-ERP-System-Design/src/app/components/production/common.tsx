@@ -4,6 +4,7 @@ import { useAccess } from "../../access";
 
 const TABS: [string, string, string, boolean][] = [
   ["/production", "Orders", "أوامر التجهيز", true],
+  ["/production/queue", "Client orders to prepare", "طلبيات للتجهيز", false],
   ["/production/specs", "Specifications", "المواصفات", false],
   ["/production/packing", "Packing", "التعبئة", false],
   ["/production/food-safety", "Food safety", "سلامة الغذاء", false],

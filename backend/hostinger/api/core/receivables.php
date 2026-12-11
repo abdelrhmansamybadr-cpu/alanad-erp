@@ -358,7 +358,7 @@ function ar_statement(int $cid, ?int $customerId, ?string $name = null, ?string 
     $cust = $customerId ? ar_customer($cid, $customerId) : ['id' => null, 'name' => (string)$name];
     if (!$customerId && trim((string)$name) === '') error_response('Choose a customer', 422);
     $who = $customerId ? 'customer_id = ?' : 'customer_id IS NULL AND customer_name = ?'; $whoV = $customerId ?: $name;
-    $q = db()->prepare("SELECT DATE(issued_at) AS date, 'invoice' AS kind, number, NULL AS reference, total AS debit, 0 AS credit, id FROM sales_invoices WHERE company_id = ? AND $who
+    $q = db()->prepare("SELECT DATE(issued_at) AS date, 'invoice' AS kind, number, NULL AS reference, total AS debit, 0 AS credit, id FROM sales_invoices WHERE company_id = ? AND is_direct = 0 AND $who
                         UNION ALL SELECT DATE(issued_at), 'credit_note', number, reason, 0, total, id FROM ar_credit_notes WHERE company_id = ? AND status = 'Approved' AND $who
                         UNION ALL SELECT date, 'receipt', number, reference, 0, amount, id FROM ar_receipts WHERE company_id = ? AND status = 'Posted' AND $who
                         UNION ALL SELECT date, 'refund', number, reason, amount, 0, id FROM ar_refunds WHERE company_id = ? AND status = 'Posted' AND " . ($customerId ? 'customer_id = ?' : '1 = 0 AND ? IS NULL') . "

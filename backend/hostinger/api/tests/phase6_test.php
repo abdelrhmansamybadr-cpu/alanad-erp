@@ -26,6 +26,7 @@ function near(float $a, float $b, float $eps = 0.011): bool { return abs($a - $b
 
 $u = substr((string)time(), -6);
 $admin = login('admin@manzuma.com', 'password');
+http('PUT', '/settings', ['production.results_need_store' => false, 'production.destroy_needs_store' => false, 'procurement.only_store_requests' => false], $admin);   // the operations-flow rules have their own suite (phase28)
 foreach ([["pm1_$u@x.com", 2], ["pm2_$u@x.com", 2], ["pv_$u@x.com", 4]] as [$e, $r]) http('POST', '/users', ['name' => $e, 'email' => $e, 'password' => 'Strong-Pass-123', 'role_id' => $r], $admin);
 $m1 = login("pm1_$u@x.com", 'Strong-Pass-123'); $m2 = login("pm2_$u@x.com", 'Strong-Pass-123'); $viewer = login("pv_$u@x.com", 'Strong-Pass-123');
 http('PUT', '/settings', ['finance.closed_until' => ''], $admin);

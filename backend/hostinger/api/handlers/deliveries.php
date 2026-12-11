@@ -17,12 +17,20 @@
 //   POST /deliveries/{id}/put-away {lines:[{line_id, cold_room_id, rack?, position?, expiry_date?}], close_order?}   needs stock.create
 require_once __DIR__ . '/../core/receiving.php';
 require_once __DIR__ . '/../core/receiving3.php';
+require_once __DIR__ . '/../core/operations.php';
+//   POST /deliveries/{id}/store-quality {result: good|bad, note?}       the store's own view of the quality (deliveries.store)
+//   POST /deliveries/{id}/return-deal {deal: full|one_day|keep_good, note?}   the buyer's deal with the seller when the store or quality found it bad (deliveries.deal)
+//   POST /deliveries/{id}/gate-sort {lines:[{item_id, good_kg, bad_kg}]}       preparation separates the good from the bad (deliveries.sort)
+//   POST /deliveries/{id}/gate-sort-decide {action: approve|reject, note?}     the store approves the sorting (deliveries.store)
 $u = $GLOBALS['auth_user']; $cid = (int)$u['company_id']; $id = $GLOBALS['id']; $method = $GLOBALS['method']; $body = $GLOBALS['body'];
 $action = $GLOBALS['parts'][2] ?? '';
 
 if ($method === 'GET') {
     if ($id === 'supplier-rating') json_response(rcv_supplier_rating($cid));
-    if ($id) json_response(rcv_detail($cid, (int)$id));
+    if ($id) {
+        $gs = db()->prepare('SELECT g.item_id, i.name AS item_name, g.good_kg, g.bad_kg FROM delivery_gate_sort g JOIN items i ON i.id = g.item_id WHERE g.delivery_id = ?'); $gs->execute([(int)$id]);
+        json_response(rcv_detail($cid, (int)$id) + ['gate_sort' => $gs->fetchAll(), 'returns' => op_returns($cid, []) ? array_values(array_filter(op_returns($cid, []), fn($r) => (int)$r['delivery_id'] === (int)$id)) : []]);
+    }
     $w = 'd.company_id = ?' . branch_scope_sql('d.branch_id'); $p = [$cid];
     foreach (['status'] as $f) if (!empty($_GET[$f])) { $w .= " AND d.$f = ?"; $p[] = $_GET[$f]; }
     if (!empty($_GET['po_id'])) { $w .= ' AND d.purchase_order_id = ?'; $p[] = (int)$_GET['po_id']; }
@@ -49,6 +57,10 @@ if ($method === 'POST' && $id && $action !== '') {
         case 'count':              json_response(rcv3_count($u, $n, $body));
         case 'finance-check':      json_response(rcv3_finance($u, $n, $body));
         case 'route':              json_response(rcv3_route($u, $n, $body));
+        case 'store-quality':      json_response(op_store_quality($u, $n, $body));
+        case 'return-deal':        json_response(op_return_deal($u, $n, $body));
+        case 'gate-sort':          json_response(op_gate_sort($u, $n, $body));
+        case 'gate-sort-decide':   json_response(op_gate_sort_decide($u, $n, $body));
     }
 }
 error_response('Not found', 404);

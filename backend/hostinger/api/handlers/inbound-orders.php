@@ -51,5 +51,6 @@ if ($m === 'POST' && $seg === 'manual') {
 if ($m === 'PUT' && $id) json_response(ix_update($u, $id, $b));
 if ($m === 'POST' && $id && $act === 'confirm') { fin_need($u, 'inbound-orders', 'approve'); json_response(ix_confirm($u, $id)); }
 if ($m === 'POST' && $id && $act === 'reject') { fin_need($u, 'inbound-orders', 'approve'); json_response(ix_reject($u, $id, $b)); }
+if ($m === 'POST' && $id && in_array($act, ['stop', 'resume'], true)) { require_once __DIR__ . '/../core/operations.php'; json_response($act === 'stop' ? op_stop_order($u, $id, $b) : op_resume_order($u, $id)); }   // Finance
 if ($m === 'POST' && $id && $act === 'store-send') { fin_need($u, 'inbound-orders', 'store'); json_response(ix_store_send($u, $id, $b)); }
 error_response('Not found', 404);

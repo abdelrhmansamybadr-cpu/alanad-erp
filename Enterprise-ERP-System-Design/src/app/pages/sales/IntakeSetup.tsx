@@ -13,7 +13,7 @@ import { apiRequest } from "../../services/api";
 import { ErrorBox, Field, selectClass } from "../../components/inventory/common";
 import { SalesNav } from "../../components/sales/SalesNav";
 
-interface Profile { customer_id: number; customer_name: string; sender_emails: string | null; target_margin_pct: string | null; default_box_kg: string | null; contract_ref: string | null; contract_notes: string | null; is_active: number }
+interface Profile { customer_id: number; customer_name: string; sender_emails: string | null; target_margin_pct: string | null; default_box_kg: string | null; contract_grade?: string | null; contract_ref: string | null; contract_notes: string | null; is_active: number }
 interface Setup { profiles: Profile[]; unit_weights: { id: number; customer_name: string | null; item_name: string | null; unit: string; kg_per_unit: number }[]; aliases: { id: number; alias: string; customer_name: string | null; item_name: string }[];
   mailbox: { host: string; port: number; user: string; folder: string; password_set: boolean }; ai: { model: string; key_set: boolean; sdk_installed: boolean } }
 
@@ -33,7 +33,7 @@ export function IntakeSetup() {
   const admin = can("admin", "manage");
   const edit = can("intake-setup", "edit");
   const go = async (fn: () => Promise<unknown>, ok: string, done?: () => void) => { setError(""); try { await fn(); toast.success(ok); done?.(); s.reload(); } catch (e: any) { setError(e.message); } };
-  const pick = (id: string) => { const x = s.data?.profiles.find((q) => String(q.customer_id) === id); setP({ customer_id: id, sender_emails: x?.sender_emails ?? "", target_margin_pct: x?.target_margin_pct ?? "", default_box_kg: x?.default_box_kg ?? "", contract_ref: x?.contract_ref ?? "", contract_notes: x?.contract_notes ?? "" }); };
+  const pick = (id: string) => { const x = s.data?.profiles.find((q) => String(q.customer_id) === id); setP({ customer_id: id, sender_emails: x?.sender_emails ?? "", target_margin_pct: x?.target_margin_pct ?? "", default_box_kg: x?.default_box_kg ?? "", contract_grade: x?.contract_grade ?? "", contract_ref: x?.contract_ref ?? "", contract_notes: x?.contract_notes ?? "" }); };
 
   return (
     <div className="space-y-6">
@@ -51,6 +51,7 @@ export function IntakeSetup() {
           <Field id="pf_m" label={T("Target margin %", "نسبة الربح المستهدفة %")}><Input id="pf_m" type="number" step="0.1" dir="ltr" value={p.target_margin_pct ?? ""} onChange={(e) => setP({ ...p, target_margin_pct: e.target.value })} /></Field>
           <Field id="pf_b" label={T("One box weighs (kg)", "وزن الصندوق (كجم)")}><Input id="pf_b" type="number" step="0.1" dir="ltr" value={p.default_box_kg ?? ""} onChange={(e) => setP({ ...p, default_box_kg: e.target.value })} /></Field>
           <Field id="pf_e" label={T("Their order e-mails (one per line; @domain for all of them)", "بريد الطلبيات لديهم (سطر لكل عنوان؛ ‎@النطاق لكل عناوينهم)")} className="md:col-span-2"><textarea id="pf_e" dir="ltr" className="w-full border rounded-md p-2 text-sm min-h-[70px] bg-background" value={p.sender_emails ?? ""} onChange={(e) => setP({ ...p, sender_emails: e.target.value })} /></Field>
+          <Field id="pf_g" label={T("Grade it buys (contract)", "الدرجة التي يشتريها (العقد)")}><select id="pf_g" className={selectClass} value={p.contract_grade ?? ""} onChange={(e) => setP({ ...p, contract_grade: e.target.value })}><option value="">—</option><option value="A">{T("High", "عالية")}</option><option value="B">{T("Second", "درجة ثانية")}</option><option value="C">{T("Low", "منخفضة")}</option></select></Field>
           <Field id="pf_ct" label={T("Contract reference", "مرجع العقد")}><Input id="pf_ct" value={p.contract_ref ?? ""} onChange={(e) => setP({ ...p, contract_ref: e.target.value })} /></Field>
           <Field id="pf_n" label={T("Contract terms to remember", "شروط العقد للتذكير")} className="md:col-span-3"><Input id="pf_n" value={p.contract_notes ?? ""} onChange={(e) => setP({ ...p, contract_notes: e.target.value })} /></Field>
           <Button className="md:col-span-3 justify-self-start" disabled={!p.customer_id} onClick={() => go(() => put("/intake-setup/profile", { ...p, customer_id: Number(p.customer_id) }), T("Saved", "تم الحفظ"))}>{T("Save customer", "حفظ العميل")}</Button>

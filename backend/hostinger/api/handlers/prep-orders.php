@@ -16,6 +16,11 @@ $action = $GLOBALS['parts'][2] ?? '';
 $wid = isset($GLOBALS['parts'][3]) ? (int)$GLOBALS['parts'][3] : 0;
 $sub = $GLOBALS['parts'][4] ?? '';
 
+require_once __DIR__ . '/../core/operations.php';
+//   GET  /prep-orders/queue                    the open client orders the head of preparation works from
+//   POST /prep-orders/{id}/store-accept {note?}           the store accepts the weights and grades before the final sign-off (prep-orders.store)
+//   POST /prep-orders/{id}/waste/{waste_id}/store-approve  the store permits destroying (prep-orders.store)
+if ($method === 'GET' && $id === 'queue') json_response(op_prep_queue($cid));
 if ($method === 'GET') {
     if ($id) json_response(prod_detail($cid, (int)$id));
     $w = 'o.company_id = ?' . branch_scope_sql('o.branch_id'); $p = [$cid];
@@ -41,9 +46,11 @@ if ($method === 'POST' && $id) {
         case 'start':              json_response(prod_start($u, $n, $body));
         case 'results':            json_response(prod_results($u, $n, $body));
         case 'sign-off':           json_response(prod_sign_off($u, $n, $body));
+        case 'store-accept':       json_response(op_prep_store_accept($u, $n, $body));
         case 'waste':
             if ($sub === 'decide') json_response(prod_waste_decide($u, $n, $wid, $body));
             if ($sub === 'redecide') json_response(prod_waste_redecide($u, $n, $wid, $body));
+            if ($sub === 'store-approve') json_response(op_waste_store_approve($u, $n, $wid));
     }
 }
 error_response('Not found', 404);

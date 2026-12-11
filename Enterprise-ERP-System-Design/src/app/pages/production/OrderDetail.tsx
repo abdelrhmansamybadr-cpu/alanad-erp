@@ -15,6 +15,7 @@ import { ErrorBox, Field, fmtKg, selectClass, ColdRoom, nm } from "../../compone
 import { StatusBadge, money } from "../../components/procurement/common";
 import { ProductionNav, Spec, WasteReason, DECISION_AR, DECISION_EN } from "../../components/production/common";
 import { fmtWait } from "../inventory/GoodsReceipts";
+import { PrepStorePanel } from "../../components/operations/panels";
 
 interface Detail {
   id: number; number: string; status: string; planned_input_kg: number; input_kg: number | null; issued_cost: number | null; output_kg: number | null; waste_kg: number | null;
@@ -135,6 +136,7 @@ export function OrderDetail() {
       <ProductionNav />
       <Link to="/production" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline"><Back className="h-4 w-4" />{isRTL ? "كل الأوامر" : "All orders"}</Link>
       <ErrorBox message={q.error || error} />
+      {d && <PrepStorePanel d={d as any} reload={q.reload} />}
 
       {d && (
         <>

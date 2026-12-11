@@ -16,7 +16,7 @@ import { ErrorBox, Field, selectClass, fmtKg, Item, nm } from "../../components/
 
 interface Row { id: number; number: string; status: string; customer_name: string | null; item_name: string; grade: string; required_kg: number; box_kg: number | null; due_date: string | null; boxes_packed: number | null; cartons: number | null; pallets: number | null }
 interface ClientOrder { id: number; number: string; customer_name: string; status: string }
-interface Spec { id: number; item_id: number; customer_id: number | null; box_kg_options: string; boxes_per_carton: number; cartons_per_pallet: number | null; label_note: string | null; is_active: number | boolean }
+interface Spec { id: number; item_id: number; customer_id: number | null; box_kg_options: string; boxes_per_carton: number; cartons_per_pallet: number | null; label_note: string | null; is_active: number | boolean; pack_type?: string | null; label_by?: string | null; label_text?: string | null }
 interface Customer { id: number; name: string }
 
 const PSTATUS: Record<string, [string, string, string]> = {
@@ -40,7 +40,7 @@ export function PackOrders() {
   const clientOrders = useApi<ClientOrder[]>("/client-orders");
   const customers = useApi<Customer[]>("/customers");
   const [dlg, setDlg] = useState<{ client_order_id: string; item_id: string; required_kg: string; customer_name: string } | null>(null);
-  const [sd, setSd] = useState<{ item_id: string; customer_id: string; box_kg_options: string; boxes_per_carton: string; cartons_per_pallet: string; label_note: string } | null>(null);
+  const [sd, setSd] = useState<{ item_id: string; customer_id: string; box_kg_options: string; boxes_per_carton: string; cartons_per_pallet: string; label_note: string; pack_type?: string; label_by?: string; label_text?: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const align = isRTL ? "text-right" : "text-left";
   const itemName = (id: number) => { const i = items.data?.find((x) => x.id === id); return i ? nm(isRTL, i.name, i.name_ar) : id; };
@@ -59,7 +59,7 @@ export function PackOrders() {
     if (!sd) return;
     setSaving(true);
     try {
-      await post("/pack-specs", { item_id: Number(sd.item_id), customer_id: sd.customer_id ? Number(sd.customer_id) : null, box_kg_options: sd.box_kg_options, default_box_kg: Number(sd.box_kg_options.split(",")[0]) || 1, boxes_per_carton: Number(sd.boxes_per_carton), cartons_per_pallet: sd.cartons_per_pallet ? Number(sd.cartons_per_pallet) : null, label_note: sd.label_note || null });
+      await post("/pack-specs", { item_id: Number(sd.item_id), customer_id: sd.customer_id ? Number(sd.customer_id) : null, box_kg_options: sd.box_kg_options, default_box_kg: Number(sd.box_kg_options.split(",")[0]) || 1, boxes_per_carton: Number(sd.boxes_per_carton), cartons_per_pallet: sd.cartons_per_pallet ? Number(sd.cartons_per_pallet) : null, label_note: sd.label_note || null, pack_type: sd.pack_type || null, label_by: sd.label_by || "us", label_text: sd.label_text || null });
       toast.success(T("Specification saved", "حُفظت المواصفات")); setSd(null); await specs.reload();
     } catch (err: any) { toast.error(err.message); } finally { setSaving(false); }
   };
@@ -113,7 +113,7 @@ export function PackOrders() {
             {specs.data?.map((s) => (
               <TableRow key={s.id}>
                 <TableCell>{itemName(s.item_id)}</TableCell><TableCell>{s.customer_id ? customers.data?.find((c) => c.id === s.customer_id)?.name ?? s.customer_id : T("any client", "أي عميل")}</TableCell>
-                <TableCell dir="ltr">{s.box_kg_options}</TableCell><TableCell>{s.boxes_per_carton}</TableCell><TableCell>{s.cartons_per_pallet ?? T("default", "الافتراضي")}</TableCell><TableCell>{s.label_note ?? "—"}</TableCell>
+                <TableCell dir="ltr">{s.box_kg_options}</TableCell><TableCell>{s.boxes_per_carton}</TableCell><TableCell>{s.cartons_per_pallet ?? T("default", "الافتراضي")}</TableCell><TableCell>{[s.pack_type, s.label_by === "client" ? T("label from client", "الملصق من العميل") : s.label_by === "none" ? T("no label", "بدون ملصق") : null, s.label_text, s.label_note].filter(Boolean).join(" · ") || "—"}</TableCell>
               </TableRow>
             ))}
             {specs.data && specs.data.length === 0 && <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">{T("No specifications: the company defaults apply", "لا توجد مواصفات: تُطبَّق الافتراضات")}</TableCell></TableRow>}
@@ -166,6 +166,9 @@ export function PackOrders() {
               <Field id="sp_ctn" label={T("Boxes per carton", "صناديق في الكرتونة")}><Input id="sp_ctn" type="number" dir="ltr" required value={sd?.boxes_per_carton ?? ""} onChange={(e) => setSd((s) => s && { ...s, boxes_per_carton: e.target.value })} /></Field>
               <Field id="sp_pal" label={T("Cartons per pallet", "كراتين على الطبلية")}><Input id="sp_pal" type="number" dir="ltr" placeholder={T("company default", "الافتراضي")} value={sd?.cartons_per_pallet ?? ""} onChange={(e) => setSd((s) => s && { ...s, cartons_per_pallet: e.target.value })} /></Field>
               <Field id="sp_label" label={T("Label note", "ملاحظة الملصق")}><Input id="sp_label" value={sd?.label_note ?? ""} onChange={(e) => setSd((s) => s && { ...s, label_note: e.target.value })} /></Field>
+              <Field id="sp_pack" label={T("Pack type (e.g. small plastic box, plastic bag)", "نوع العبوة (مثلاً علبة بلاستيك صغيرة، كيس بلاستيك)")}><Input id="sp_pack" value={sd?.pack_type ?? ""} onChange={(e) => setSd((s) => s && { ...s, pack_type: e.target.value })} /></Field>
+              <Field id="sp_lby" label={T("Who supplies the label", "من يوفّر الملصق")}><select id="sp_lby" className={selectClass} value={sd?.label_by ?? "us"} onChange={(e) => setSd((s) => s && { ...s, label_by: e.target.value })}><option value="us">{T("We print it", "نحن نطبعه")}</option><option value="client">{T("The client sends it", "العميل يرسله")}</option><option value="none">{T("No label", "بدون ملصق")}</option></select></Field>
+              <Field id="sp_ltxt" label={T("What the label says", "ما يُكتب على الملصق")}><Input id="sp_ltxt" value={sd?.label_text ?? ""} onChange={(e) => setSd((s) => s && { ...s, label_text: e.target.value })} /></Field>
             </div>
             <DialogFooter><Button type="button" variant="outline" onClick={() => setSd(null)}>{T("Cancel", "إلغاء")}</Button><Button type="submit" disabled={saving}>{T("Save", "حفظ")}</Button></DialogFooter>
           </form>

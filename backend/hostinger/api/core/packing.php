@@ -76,7 +76,9 @@ function pk_create(array $u, array $b): array {
     $item = inv_item($cid, $itemId);
     if (!is_numeric($req) || (float)$req <= 0) error_response('required_kg must be a positive number', 422);
     if ($due !== null && $due !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$due)) error_response('due_date must be YYYY-MM-DD', 422);
-    $grade = strtoupper((string)($b['grade'] ?? inv_setting($cid, 'packing.default_grade', 'A')));
+    $cg = null;                                                     // the grade this client buys, from its contract
+    if (empty($b['grade']) && $custId) { $q = db()->prepare('SELECT contract_grade FROM intake_profiles WHERE company_id = ? AND customer_id = ?'); $q->execute([$cid, $custId]); $cg = $q->fetchColumn() ?: null; }
+    $grade = strtoupper((string)($b['grade'] ?? $cg ?? inv_setting($cid, 'packing.default_grade', 'A')));
     if (!in_array($grade, ['A', 'B', 'C'], true)) error_response('grade must be A, B or C', 422);
     if (!empty($b['branch_id'])) $branch = branch_validate($cid, (int)$b['branch_id']); elseif ($branch === null) $branch = branch_default($cid);
     $spec = pk_spec($cid, (int)$item['id'], $custId);

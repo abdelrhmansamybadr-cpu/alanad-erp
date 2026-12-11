@@ -240,6 +240,7 @@ function rcv_accept(array $u, int $id): array {
     if ((int)$d['created_by'] === (int)$u['user_id'] && wf_setting($cid, 'workflow.maker_not_checker', '1') === '1') {
         error_response('You registered this arrival: someone else must sign off the quality', 403);
     }
+    if (function_exists('op_gate_guard')) op_gate_guard($d);   // the store's quality view, the deal with the seller, the gate sorting
     if (array_sum(array_column($lines, 'accepted_kg')) <= 0.0005) error_response('Everything was rejected: reject the whole delivery instead', 422);
     rcv_check_order_limit($cid, $d, $lines);
     db()->prepare("UPDATE deliveries SET status = 'Ready', accepted_by = ?, accepted_at = NOW() WHERE id = ?")->execute([$u['user_id'], $id]);
@@ -254,6 +255,8 @@ function rcv_reject(array $u, int $id, array $b): array {
     $code = rcv_reason($cid, $b['reason_code'] ?? '', $b['note'] ?? null);
     db()->prepare("UPDATE deliveries SET status = 'Rejected', reject_reason_code = ?, reject_note = ?, rejected_by = ?, rejected_at = NOW() WHERE id = ?")
         ->execute([$code, isset($b['note']) ? substr((string)$b['note'], 0, 255) : null, $u['user_id'], $id]);
+    if (function_exists('op_return_create') && !$d['return_deal'])     // whatever was weighed goes back to the seller: track it
+        foreach (rcv_lines($id) as $l) op_return_create($cid, (int)$u['user_id'], ['source' => 'gate', 'delivery_id' => $id, 'supplier_id' => $d['supplier_id'], 'item_id' => (int)$l['item_id'], 'kg' => (float)$l['received_kg'], 'reason' => 'Delivery rejected: ' . $code . (isset($b['note']) ? ' — ' . $b['note'] : ''), 'status' => 'Pending']);
     return rcv_detail($cid, $id);
 }
 
@@ -264,6 +267,7 @@ function rcv_put_away(array $u, int $id, array $b): array {
     $d = rcv_row($cid, $id);
     rcv_open($d, ['Ready']);
     if (function_exists('rcv3_guard_put_away')) rcv3_guard_put_away($cid, $d);
+    if (function_exists('op_gate_guard')) op_gate_guard($d);
     $req = $b['lines'] ?? null;
     if (!is_array($req) || !$req) error_response('Choose a cold room for at least one line', 422);
     $lines = []; foreach (rcv_lines($id) as $l) $lines[$l['id']] = $l;
@@ -293,6 +297,8 @@ function rcv_put_away(array $u, int $id, array $b): array {
     $left->execute([$id]);
     if ((int)$left->fetchColumn() === 0) {
         db()->prepare("UPDATE deliveries SET status = 'Stored' WHERE id = ?")->execute([$id]);
+        if (function_exists('op_return_create')) foreach (rcv_lines($id) as $rl) if ($rl['rejected_kg'] > 0.0005 && $rl['reject_reason_code'] !== 'gate_sort')
+            op_return_create($cid, (int)$u['user_id'], ['source' => 'gate', 'delivery_id' => $id, 'supplier_id' => $d['supplier_id'], 'item_id' => (int)$rl['item_id'], 'kg' => $rl['rejected_kg'], 'reason' => 'Rejected at quality: ' . ($rl['reject_reason_code'] ?? ''), 'status' => 'Pending']);
         $po = inv_po_status($cid, (int)$d['purchase_order_id']);
         $complete = true; foreach ($po['lines'] as $l) if ($l['remaining'] > 0.0005) $complete = false;
         if ($complete || !empty($b['close_order'])) {

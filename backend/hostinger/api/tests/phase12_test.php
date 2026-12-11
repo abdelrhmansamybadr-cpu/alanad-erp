@@ -23,6 +23,7 @@ function login(string $e, string $p): ?string { return http('POST', '/auth/login
 
 $u = substr((string)time(), -6);
 $admin = login('admin@manzuma.com', 'password');
+http('PUT', '/settings', ['production.results_need_store' => false, 'production.destroy_needs_store' => false, 'procurement.only_store_requests' => false], $admin);   // the operations-flow rules have their own suite (phase28)
 // Phase 14: the real "user" role now means self-service only. These older suites need a general worker who can create and edit, so they use a test-only role.
 $pdo->exec("INSERT IGNORE INTO roles (company_id, role_key, name_en, name_ar, is_system) VALUES (NULL, 'test_worker', 'Test worker', 'عامل اختبار', 0)");
 $wk = (int)$pdo->query("SELECT id FROM roles WHERE role_key = 'test_worker' AND company_id IS NULL")->fetchColumn();
