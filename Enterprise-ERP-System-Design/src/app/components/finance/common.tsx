@@ -1,6 +1,4 @@
-import { NavLink } from "react-router";
-import { useI18n } from "../../context/I18nContext";
-import { useAccess } from "../../access";
+import { ModuleTabs, type ModuleTab } from "../ui/ModuleTabs";
 import { useState as useStateF } from "react";
 import { toast as toastF } from "sonner";
 import { Button as ButtonF } from "../ui/button";
@@ -10,48 +8,31 @@ import { useApi as useApiF, post as postF } from "../../hooks/useApi";
 import { API_BASE, tokenStorage } from "../../services/api";
 import { Field as FieldF, selectClass as selectClassF, nm as nmF } from "../inventory/common";
 
-const TABS: [string, string, string, boolean][] = [
-  ["/accounting", "Overview", "نظرة عامة", true],
-  ["/accounting/invoices", "Supplier invoices", "فواتير الموردين", false],
-  ["/accounting/payments", "Supplier payments", "مدفوعات الموردين", false],
-  ["/accounting/receipts", "Customer receipts", "تحصيلات العملاء", false],
-  ["/accounting/credit-notes", "Credit notes", "الإشعارات الدائنة", false],
-  ["/accounting/treasury", "Banks & cash", "البنوك والنقدية", false],
-  ["/accounting/reconciliation", "Bank reconciliation", "مطابقة البنك", false],
+const TABS: ModuleTab[] = [
+  ["/accounting", "Overview", "نظرة عامة", true, true],
+  ["/accounting/invoices", "Supplier invoices", "فواتير الموردين", false, true],
+  ["/accounting/payments", "Paying suppliers", "الدفع للموردين", false, true],
+  ["/accounting/receipts", "Money from clients", "التحصيل من العملاء", false, true],
+  ["/accounting/treasury", "Banks & cash", "البنوك والنقدية", false, true],
   ["/accounting/petty-cash", "Petty cash", "العهدة النثرية", false],
+  ["/accounting/followups", "Clients who owe money", "العملاء المتأخرون في الدفع", false],
+  ["/accounting/credit-notes", "Discounts & returns to clients", "خصومات ومرتجعات العملاء", false],
   ["/accounting/adjustments", "Refunds & adjustments", "المردودات والتسويات", false],
-  ["/accounting/followups", "Customer follow-up", "متابعة العملاء", false],
-  ["/accounting/payroll", "Payroll", "الرواتب", false],
+  ["/accounting/reconciliation", "Bank reconciliation", "مطابقة كشف البنك", false],
+  ["/accounting/payroll", "Salaries", "الرواتب", false],
   ["/accounting/assets", "Fixed assets", "الأصول الثابتة", false],
   ["/accounting/ledger", "Journal & accounts", "القيود والحسابات", false],
   ["/accounting/account-ledger", "Account ledger", "دفتر الأستاذ", false],
-  ["/accounting/recurring", "Recurring entries", "القيود المتكررة", false],
+  ["/accounting/recurring", "Repeating entries", "القيود الشهرية المتكررة", false],
   ["/accounting/budgets", "Budgets", "الموازنات", false],
-  ["/accounting/statements", "Statements", "القوائم المالية", false],
+  ["/accounting/statements", "Financial statements", "القوائم المالية", false],
   ["/accounting/reports", "Reports", "التقارير", false],
-  ["/accounting/closing", "Closing & VAT", "الإقفال والضريبة", false],
+  ["/accounting/closing", "Month closing & VAT", "إقفال الشهر والضريبة", false],
   ["/accounting/opening", "Opening balances", "الأرصدة الافتتاحية", false],
 ];
 
 export function FinanceNav() {
-  const { isRTL } = useI18n();
-  const { canOpen } = useAccess();
-  return (
-    <nav className="flex gap-1 overflow-x-auto border-b pb-3" aria-label="finance">
-      {TABS.filter(([to]) => canOpen(to)).map(([to, en, ar, end]) => (
-        <NavLink
-          key={to}
-          to={to}
-          end={end}
-          className={({ isActive }) =>
-            `px-3 py-1.5 rounded-md text-sm whitespace-nowrap ${isActive ? "bg-primary text-primary-foreground font-semibold" : "text-muted-foreground hover:bg-muted"}`
-          }
-        >
-          {isRTL ? ar : en}
-        </NavLink>
-      ))}
-    </nav>
-  );
+  return <ModuleTabs tabs={TABS} label="finance" />;
 }
 
 export interface Invoice {

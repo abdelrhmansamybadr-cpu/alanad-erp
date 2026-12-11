@@ -1,35 +1,16 @@
-import { NavLink } from "react-router";
-import { useI18n } from "../../context/I18nContext";
-import { useAccess } from "../../access";
+import { ModuleTabs, type ModuleTab } from "../ui/ModuleTabs";
 
-const TABS: [string, string, string, boolean][] = [
-  ["/production", "Orders", "أوامر التجهيز", true],
-  ["/production/queue", "Client orders to prepare", "طلبيات للتجهيز", false],
-  ["/production/specs", "Specifications", "المواصفات", false],
-  ["/production/packing", "Packing", "التعبئة", false],
-  ["/production/food-safety", "Food safety", "سلامة الغذاء", false],
-  ["/production/reports", "Yield & waste", "الإنتاجية والهالك", false],
+const TABS: ModuleTab[] = [
+  ["/production/queue", "Orders to prepare", "طلبيات للتجهيز", false, true],
+  ["/production", "Preparation orders", "أوامر التجهيز", true, true],
+  ["/production/packing", "Packing", "التعبئة", false, true],
+  ["/production/food-safety", "Food safety", "سلامة الغذاء", false, true],
+  ["/production/specs", "How each product is prepared", "طريقة تجهيز المنتجات", false],
+  ["/production/reports", "Yield & waste", "الناتج والهدر", false],
 ];
 
 export function ProductionNav() {
-  const { isRTL } = useI18n();
-  const { canOpen } = useAccess();
-  return (
-    <nav className="flex gap-1 overflow-x-auto border-b pb-3" aria-label="production">
-      {TABS.filter(([to]) => canOpen(to)).map(([to, en, ar, end]) => (
-        <NavLink
-          key={to}
-          to={to}
-          end={end}
-          className={({ isActive }) =>
-            `px-3 py-1.5 rounded-md text-sm whitespace-nowrap ${isActive ? "bg-primary text-primary-foreground font-semibold" : "text-muted-foreground hover:bg-muted"}`
-          }
-        >
-          {isRTL ? ar : en}
-        </NavLink>
-      ))}
-    </nav>
-  );
+  return <ModuleTabs tabs={TABS} label="production" />;
 }
 
 export interface Spec {

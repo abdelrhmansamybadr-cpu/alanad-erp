@@ -65,7 +65,7 @@ export function FinanceDashboard() {
               <span className="flex items-center gap-3"><span dir="ltr" className="font-mono">{money(i.total)}</span><StatusBadge status={i.status} isRTL={isRTL} /></span>
             </Link>
           ))}
-          {inv.data && waiting.length === 0 && <p className="text-muted-foreground">{isRTL ? "لا شيء معلق" : "Nothing waiting"}</p>}
+          {inv.data && waiting.length === 0 && <p className="text-muted-foreground">{isRTL ? "لا يوجد شيء ينتظر الآن" : "Nothing is waiting now"}</p>}
         </CardContent>
       </Card>
     </div>

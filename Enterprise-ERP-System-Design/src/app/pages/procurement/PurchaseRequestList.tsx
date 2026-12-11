@@ -48,7 +48,7 @@ export function PurchaseRequestList() {
       {(sugg.data?.length ?? 0) > 0 && can("purchase-requests", "create") && (
         <Card className="border-amber-300">
           <CardHeader className="pb-2 flex-row items-center justify-between gap-2">
-            <CardTitle className="text-base flex items-center gap-2"><Lightbulb className="h-4 w-4 text-amber-600" />{isRTL ? "أصناف تحت حد إعادة الطلب" : "Items below their reorder level"}</CardTitle>
+            <CardTitle className="text-base flex items-center gap-2"><Lightbulb className="h-4 w-4 text-amber-600" />{isRTL ? "أصناف قاربت على النفاد" : "Items below their reorder level"}</CardTitle>
             <Button size="sm" variant="outline" onClick={fromSuggestions}>{isRTL ? "طلب كل النواقص" : "Request all shortfalls"}</Button>
           </CardHeader>
           <CardContent className="text-sm space-y-1">

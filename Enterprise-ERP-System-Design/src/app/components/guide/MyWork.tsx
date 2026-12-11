@@ -53,6 +53,10 @@ export function MyWork() {
                   {(isRTL ? guide.steps_ar : guide.steps_en).map((s) => <li key={s}>{s}</li>)}
                 </ol>
               )}
+              <Link to="/start" className="mt-3 inline-flex items-center gap-1 rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:opacity-90">
+                {isRTL ? "جديد هنا؟ شاهد رحلة الطلبية في 5 دقائق" : "New here? See the journey of an order in 5 minutes"}<Go className="h-3.5 w-3.5" />
+              </Link>
+              <br />
               <button type="button" onClick={flip} className="mt-2 text-xs text-primary hover:underline">
                 {showSteps ? (isRTL ? "إخفاء الخطوات" : "Hide the steps") : (isRTL ? "كيف أعمل؟ اعرض الخطوات" : "How do I work? Show the steps")}
               </button>

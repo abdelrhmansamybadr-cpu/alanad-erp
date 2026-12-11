@@ -13,6 +13,7 @@ import { ChangePasswordPage } from "./pages/auth/ChangePasswordPage";
 
 // Main Pages
 import { DashboardPage } from "./pages/DashboardPage";
+import { StartHere } from "./pages/StartHere";
 
 // Inventory Module
 import { InventoryDashboard } from "./pages/inventory/InventoryDashboard";
@@ -172,6 +173,7 @@ export const router = createBrowserRouter([
         Component: MainLayout,
         children: [
           { index: true, Component: DashboardPage },
+          { path: "start", Component: StartHere },
           
           // Inventory
           { path: "inventory", Component: InventoryDashboard },

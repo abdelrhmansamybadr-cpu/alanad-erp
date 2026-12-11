@@ -1,31 +1,19 @@
-import { NavLink } from "react-router";
-import { useI18n } from "../../context/I18nContext";
-import { useAccess } from "../../access";
+import { ModuleTabs, type ModuleTab } from "../ui/ModuleTabs";
 
-const TABS: [string, string, string, boolean][] = [
-  ["/sales", "Client orders", "طلبات العملاء", true],
-  ["/sales/inbound", "Incoming orders", "الطلبيات الواردة", false],
-  ["/sales/direct", "Direct sale", "البيع المباشر", false],
-  ["/sales/clients", "Client companies", "الشركات العميلة", false],
-  ["/sales/shipments", "Shipments", "الشحنات", false],
-  ["/sales/invoices", "Tax invoices", "الفواتير الضريبية", false],
-  ["/sales/prices", "Prices", "الأسعار", false],
-  ["/sales/recalls", "Recalls", "الاستدعاء", false],
+const TABS: ModuleTab[] = [
+  ["/sales/inbound", "Orders by e-mail", "الطلبيات الواردة بالبريد", false, true],
+  ["/sales", "Client orders", "طلبات العملاء", true, true],
+  ["/sales/shipments", "Trucks to clients", "الشاحنات للعملاء", false, true],
+  ["/sales/invoices", "Tax invoices", "الفواتير الضريبية", false, true],
+  ["/sales/clients", "Client companies", "الشركات العميلة", false, true],
+  ["/sales/direct", "Direct sale (walk-in)", "البيع المباشر", false],
+  ["/sales/prices", "Selling prices", "أسعار البيع", false],
+  ["/sales/recalls", "Recall a batch", "سحب دفعة من العملاء", false],
   ["/sales/intake-setup", "Order set-up", "إعداد الطلبيات", false],
 ];
 
 export function SalesNav() {
-  const { isRTL } = useI18n();
-  const { canOpen } = useAccess();
-  return (
-    <nav className="flex gap-1 overflow-x-auto border-b pb-3" aria-label="sales">
-      {TABS.filter(([to]) => canOpen(to)).map(([to, en, ar, end]) => (
-        <NavLink key={to} to={to} end={end} className={({ isActive }) => `px-3 py-1.5 rounded-md text-sm whitespace-nowrap ${isActive ? "bg-primary text-primary-foreground font-semibold" : "text-muted-foreground hover:bg-muted"}`}>
-          {isRTL ? ar : en}
-        </NavLink>
-      ))}
-    </nav>
-  );
+  return <ModuleTabs tabs={TABS} label="sales" />;
 }
 
 const SH: Record<string, [string, string, string]> = {

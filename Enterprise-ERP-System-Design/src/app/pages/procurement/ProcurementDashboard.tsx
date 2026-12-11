@@ -15,10 +15,10 @@ export function ProcurementDashboard() {
   const n = (rows: { status: string }[] | null, s: string) => (rows ? rows.filter((r) => r.status === s).length : "…");
   const kpis: [string, string, string | number, React.ComponentType<{ className?: string }>, string][] = [
     ["Requests awaiting approval", "طلبات بانتظار الاعتماد", n(prs.data, "Pending"), ClipboardList, "/procurement/requests?status=Pending"],
-    ["Approved, no order yet", "معتمدة بلا أمر شراء", n(prs.data, "Approved"), ClipboardList, "/procurement/requests"],
+    ["Approved, not ordered from a supplier yet", "طلبات معتمدة لم يُطلب لها من مورد بعد", n(prs.data, "Approved"), ClipboardList, "/procurement/requests"],
     ["Orders awaiting approval", "أوامر بانتظار الاعتماد", n(pos.data, "Submitted"), ShoppingCart, "/procurement/purchase-orders"],
     ["Orders to receive", "أوامر بانتظار الاستلام", n(pos.data, "Approved"), Truck, "/inventory/receiving"],
-    ["Below reorder level", "تحت حد إعادة الطلب", sugg.data ? sugg.data.length : "…", Lightbulb, "/procurement/requests"],
+    ["Items running out", "أصناف قاربت على النفاد", sugg.data ? sugg.data.length : "…", Lightbulb, "/procurement/requests"],
   ];
   const waitingPR = prs.data?.filter((p) => p.status === "Pending").slice(0, 5) ?? [];
   const waitingPO = pos.data?.filter((p) => p.status === "Submitted").slice(0, 5) ?? [];
@@ -55,7 +55,7 @@ export function ProcurementDashboard() {
                 <span><b dir="ltr">{p.number}</b> · {p.requested_by_name}</span><StatusBadge status={p.status} isRTL={isRTL} />
               </Link>
             ))}
-            {prs.data && waitingPR.length === 0 && <p className="text-muted-foreground">{isRTL ? "لا شيء معلق" : "Nothing waiting"}</p>}
+            {prs.data && waitingPR.length === 0 && <p className="text-muted-foreground">{isRTL ? "لا يوجد شيء ينتظر الآن" : "Nothing is waiting now"}</p>}
           </CardContent>
         </Card>
         <Card>
@@ -66,7 +66,7 @@ export function ProcurementDashboard() {
                 <span><b dir="ltr">{p.number}</b> · {p.supplier_name}</span><span dir="ltr" className="font-mono">{money(p.total, p.currency)}</span>
               </Link>
             ))}
-            {pos.data && waitingPO.length === 0 && <p className="text-muted-foreground">{isRTL ? "لا شيء معلق" : "Nothing waiting"}</p>}
+            {pos.data && waitingPO.length === 0 && <p className="text-muted-foreground">{isRTL ? "لا يوجد شيء ينتظر الآن" : "Nothing is waiting now"}</p>}
           </CardContent>
         </Card>
       </div>

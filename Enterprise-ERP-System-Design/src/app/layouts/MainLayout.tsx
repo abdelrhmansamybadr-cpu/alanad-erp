@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import {
   Wallet,
   LayoutDashboard,
+  Map as MapIcon,
   Package,
   ShoppingCart,
   FileText,
@@ -70,6 +71,7 @@ interface NavItem {
 
 /** LAYER 1 — fixed for every signed-in person; each shows only the person's OWN data. */
 const servicesNavigation: NavItem[] = [
+  { title: "Start here", titleAr: "ابدأ من هنا", href: "/start", icon: MapIcon },
   { title: "My day", titleAr: "لوحتي", href: "/", icon: LayoutDashboard },
   { title: "My leave", titleAr: "إجازاتي", href: "/my/leave", icon: CalendarDays },
   { title: "My IT tickets", titleAr: "بلاغاتي التقنية", href: "/it/tickets", icon: LifeBuoy },

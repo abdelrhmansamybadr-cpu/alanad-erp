@@ -1,42 +1,23 @@
-import { NavLink } from "react-router";
+import { ModuleTabs, type ModuleTab } from "../ui/ModuleTabs";
 import { Badge } from "../ui/badge";
-import { useI18n } from "../../context/I18nContext";
-import { useAccess } from "../../access";
 
-const TABS: [string, string, string, boolean][] = [
-  ["/procurement", "Overview", "نظرة عامة", true],
-  ["/procurement/requests", "Requests", "طلبات الشراء", false],
-  ["/procurement/purchase-orders", "Orders", "أوامر الشراء", false],
-  ["/procurement/sourcing", "Purchase lists", "قوائم الشراء", false],
-  ["/procurement/my-buying", "My buying", "مشترياتي", false],
+const TABS: ModuleTab[] = [
+  ["/procurement", "Overview", "نظرة عامة", true, true],
+  ["/procurement/sourcing", "Purchase lists", "قوائم الشراء", false, true],
+  ["/procurement/my-buying", "My buying", "مشترياتي", false, true],
+  ["/procurement/market", "Market buying (cash)", "الشراء النقدي من السوق", false, true],
+  ["/procurement/suppliers", "Suppliers", "الموردون", false, true],
+  ["/procurement/requests", "Purchase requests", "طلبات الشراء", false],
+  ["/procurement/purchase-orders", "Orders to suppliers", "أوامر الشراء من الموردين", false],
   ["/procurement/pricing", "Weekly prices", "أسعار الأسبوع", false],
-  ["/procurement/market", "Market buying", "الشراء من السوق", false],
-  ["/procurement/entry-permits", "Entry permits", "أذونات الدخول", false],
-  ["/procurement/fleet", "Fleet & gates", "الأسطول والبوابات", false],
-  ["/procurement/suppliers", "Suppliers", "الموردون", false],
-  ["/procurement/prices", "Prices", "أسعار الموردين", false],
-  ["/inventory/receiving", "Receiving", "الاستلام والجودة", false],
+  ["/procurement/entry-permits", "Supplier trucks coming in", "دخول شاحنات الموردين", false],
+  ["/procurement/fleet", "Trucks & gates", "الشاحنات والبوابات", false],
+  ["/procurement/prices", "Supplier prices", "أسعار الموردين", false],
+  ["/inventory/receiving", "Receiving at the gate", "الاستلام عند البوابة", false],
 ];
 
 export function ProcurementNav() {
-  const { isRTL } = useI18n();
-  const { canOpen } = useAccess();
-  return (
-    <nav className="flex gap-1 overflow-x-auto border-b pb-3" aria-label="procurement">
-      {TABS.filter(([to]) => canOpen(to)).map(([to, en, ar, end]) => (
-        <NavLink
-          key={to}
-          to={to}
-          end={end}
-          className={({ isActive }) =>
-            `px-3 py-1.5 rounded-md text-sm whitespace-nowrap ${isActive ? "bg-primary text-primary-foreground font-semibold" : "text-muted-foreground hover:bg-muted"}`
-          }
-        >
-          {isRTL ? ar : en}
-        </NavLink>
-      ))}
-    </nav>
-  );
+  return <ModuleTabs tabs={TABS} label="procurement" />;
 }
 
 export interface PRLine { id?: number; item_id: number; item_name?: string; item_name_ar?: string | null; qty: number; note?: string | null }
