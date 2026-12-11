@@ -6,6 +6,7 @@
 //   with a reason) to purchasing (core/sourcing.php); Finance is told again with the expected cost.
 require_once __DIR__ . '/client_orders.php';
 require_once __DIR__ . '/notify.php';
+require_once __DIR__ . '/ai_providers.php';
 require_once __DIR__ . '/pricing.php';
 require_once __DIR__ . '/sourcing.php';
 
@@ -273,7 +274,7 @@ function ix_setup(int $cid): array {
     $a = db()->prepare('SELECT a.*, c.name AS customer_name, i.name AS item_name FROM intake_aliases a LEFT JOIN customers c ON c.id = a.customer_id JOIN items i ON i.id = a.item_id WHERE a.company_id = ? ORDER BY a.alias LIMIT 500'); $a->execute([$cid]);
     return ['profiles' => $p->fetchAll(), 'unit_weights' => array_map(function ($x) { $x['kg_per_unit'] = (float)$x['kg_per_unit']; return $x; }, $w->fetchAll()), 'aliases' => $a->fetchAll(),
             'mailbox' => ['host' => wf_setting($cid, 'intake.mail_host', ''), 'port' => (int)wf_setting($cid, 'intake.mail_port', '993'), 'user' => wf_setting($cid, 'intake.mail_user', ''), 'folder' => wf_setting($cid, 'intake.mail_folder', 'INBOX'), 'password_set' => sc_is_set($cid, 'mail_password')],
-            'ai' => ['model' => wf_setting($cid, 'ai.model', 'claude-opus-4-7'), 'key_set' => sc_is_set($cid, 'anthropic_api_key'), 'sdk_installed' => or_sdk_available()]];
+            'ai' => ai_admin_view($cid)];
 }
 function ix_save_profile(array $u, array $b): array {
     $cid = (int)$u['company_id'];

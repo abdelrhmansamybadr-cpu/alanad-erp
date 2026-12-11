@@ -2,6 +2,7 @@
 // Self-service: the FIXED tabs every signed-in person has (my profile, my leave). No permission is needed because every
 // answer is about the signed-in person ONLY: the employee card is found through employees.user_id of the token's user,
 // never through an id the caller sends. (My IT tickets live in /it-tickets, which already shows people only their own.)
+//   GET  /my/work                     the work waiting for me, in plain words (+ the order cycle for managers)
 //   GET  /my/profile                  my employee card (no salary), my documents with days left, my team head
 //   GET  /my/leave                    leave types, my balances for this year, my requests
 //   GET  /my/leave/{id}               one of MY requests with its approval flow
@@ -20,6 +21,11 @@ function my_need_employee(int $cid, int $uid): array {
     $e = my_employee($cid, $uid);
     if (!$e) error_response('Your account is not linked to an employee record yet. Ask HR to link it.', 409);
     return $e;
+}
+
+if ($seg === 'work' && $method === 'GET') {   // GET /my/work — the work waiting for me (and, for managers, the whole cycle)
+    require_once __DIR__ . '/../core/my_work.php';
+    json_response(mw_list($u));
 }
 
 if ($seg === 'profile' && $method === 'GET') {

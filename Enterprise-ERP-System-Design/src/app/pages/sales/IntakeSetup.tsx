@@ -12,10 +12,11 @@ import { useApi, put } from "../../hooks/useApi";
 import { apiRequest } from "../../services/api";
 import { ErrorBox, Field, selectClass } from "../../components/inventory/common";
 import { SalesNav } from "../../components/sales/SalesNav";
+import { AiReaderCard, type AiView } from "../../components/sales/AiReaderCard";
 
 interface Profile { customer_id: number; customer_name: string; sender_emails: string | null; target_margin_pct: string | null; default_box_kg: string | null; contract_grade?: string | null; contract_ref: string | null; contract_notes: string | null; is_active: number }
 interface Setup { profiles: Profile[]; unit_weights: { id: number; customer_name: string | null; item_name: string | null; unit: string; kg_per_unit: number }[]; aliases: { id: number; alias: string; customer_name: string | null; item_name: string }[];
-  mailbox: { host: string; port: number; user: string; folder: string; password_set: boolean }; ai: { model: string; key_set: boolean; sdk_installed: boolean } }
+  mailbox: { host: string; port: number; user: string; folder: string; password_set: boolean }; ai: AiView }
 
 /** who sends us orders and how to read them: per customer the sender addresses, margin, box weight and contract; unit weights; the mailbox; the AI reader */
 export function IntakeSetup() {
@@ -28,7 +29,6 @@ export function IntakeSetup() {
   const [p, setP] = useState<Record<string, string>>({});
   const [w, setW] = useState<Record<string, string>>({ unit: "box" });
   const [mb, setMb] = useState<Record<string, string> | null>(null);
-  const [ai, setAi] = useState("");
   const [error, setError] = useState("");
   const admin = can("admin", "manage");
   const edit = can("intake-setup", "edit");
@@ -102,13 +102,7 @@ export function IntakeSetup() {
               <p className="text-xs text-muted-foreground">{T("The password is stored encrypted and never shown again.", "تُحفظ كلمة المرور مشفّرة ولا تُعرض مرة أخرى.")}</p>
             </>); })()}
           </Card>
-          <Card className="p-6 space-y-3">
-            <h2 className="text-lg font-semibold">{T("AI reader for the PDFs", "قارئ الذكاء الاصطناعي للملفات")} {s.data.ai.key_set && s.data.ai.sdk_installed ? <Badge className="bg-emerald-600 hover:bg-emerald-600">{T("ready", "جاهز")}</Badge> : <Badge variant="outline">{T("not ready", "غير جاهز")}</Badge>}</h2>
-            <p className="text-sm text-muted-foreground">{T("With it, any order layout (Arabic or English) is read line by line; without it, only PDFs that carry text are guessed and you type the rest.", "بوجوده تُقرأ أي طلبية (عربي أو إنجليزي) بنداً بنداً؛ وبدونه تُخمَّن فقط الملفات التي تحتوي نصاً ويُدخل الباقي يدوياً.")}</p>
-            <p className="text-sm">{T("Key", "المفتاح")}: {s.data.ai.key_set ? T("set", "مضبوط") : T("not set", "غير مضبوط")} · {T("Library on the server", "المكتبة على الخادم")}: {s.data.ai.sdk_installed ? T("installed", "مثبتة") : T("not installed", "غير مثبتة")} · {T("Model", "النموذج")}: <span dir="ltr">{s.data.ai.model}</span></p>
-            <Field id="ai_k" label={T("Anthropic API key", "مفتاح Anthropic API")}><Input id="ai_k" type="password" autoComplete="off" dir="ltr" placeholder="sk-ant-…" value={ai} onChange={(e) => setAi(e.target.value)} /></Field>
-            <Button disabled={!ai} onClick={() => go(() => put("/intake-setup/ai", { api_key: ai }), T("Saved", "تم الحفظ"), () => setAi(""))}>{T("Save key", "حفظ المفتاح")}</Button>
-          </Card>
+          <AiReaderCard key={JSON.stringify(s.data.ai)} ai={s.data.ai} T={T} reload={s.reload} onError={setError} />
         </div>
       )}
     </div>

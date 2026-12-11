@@ -1,10 +1,11 @@
 <?php
 // ─── Alanad ERP — reading a client's purchase-order PDF ───
-//   1) Claude (official Anthropic PHP SDK in api/vendor, key stored encrypted per company): understands any layout, Arabic or English,
-//      and returns the lines in a fixed JSON shape.
+//   1) The AI chosen in Order set-up (core/ai_providers.php): a local Ollama model, Gemini, or Claude (official Anthropic PHP SDK
+//      in api/vendor). It returns the lines in a fixed JSON shape.
 //   2) Without it: the text of the PDF (when the PDF carries text) with a line-by-line guess, marked low confidence.
 //   Either way nothing is used before a person reviews it on the order page.
 require_once __DIR__ . '/notify.php';
+require_once __DIR__ . '/ai_providers.php';
 
 function or_sdk_available(): bool {
     $autoload = __DIR__ . '/../vendor/autoload.php';
@@ -33,23 +34,52 @@ function or_schema(): array {
                          'delivery_date' => ['type' => ['string', 'null']], 'summary' => ['type' => ['string', 'null']], 'lines' => ['type' => 'array', 'items' => $line]]];
 }
 
-/** ['method' => ai|text|none, 'note' => …, 'data' => parsed order or null] */
+/** ['method' => ai|text|none, 'note' => …, 'data' => parsed order or null]; the AI is the one chosen in Order set-up (core/ai_providers.php) */
 function or_read(int $cid, ?string $pdf, string $emailText = ''): array {
-    $key = sc_get($cid, 'anthropic_api_key');
-    if ($pdf !== null && $key && or_sdk_available()) {
-        try { return ['method' => 'ai', 'note' => null, 'data' => or_read_ai($cid, $key, $pdf, $emailText)]; }
-        catch (Throwable $e) { error_log('[alanad-api] order AI read failed: ' . get_class($e) . ': ' . $e->getMessage()); $fail = 'The AI reader failed (' . get_class($e) . '): read by text instead. '; }
+    $c = ai_config($cid); $fail = null;
+    $pdfText = $pdf !== null ? or_pdf_text($pdf) : '';
+    if ($pdf !== null && ai_ready($cid)) {
+        if ($c['provider'] === 'ollama' && trim($pdfText) === '') $fail = 'This PDF is a scanned picture and the local model reads text only: enter the lines, or use Gemini. ';
+        else try {
+            $d = match ($c['provider']) {
+                'anthropic' => or_read_ai($cid, (string)sc_get($cid, 'anthropic_api_key'), $pdf, $emailText),
+                'gemini' => ai_json(ai_gemini($cid, $c, OR_SYSTEM . OR_SHAPE, $pdf, 'Read this purchase order.' . ($emailText !== '' ? "\nThe e-mail that came with it:\n" . mb_substr($emailText, 0, 4000) : ''))),
+                'ollama' => ai_json(ai_ollama($cid, $c, OR_SYSTEM, "The text of the purchase order PDF:\n<<<\n" . mb_substr($pdfText, 0, 40000) . "\n>>>" . ($emailText !== '' ? "\nThe e-mail that came with it:\n" . mb_substr($emailText, 0, 4000) : ''), or_schema())),
+            };
+            if (!is_array($d)) throw new RuntimeException('The AI returned no readable order');
+            return ['method' => 'ai', 'note' => 'Read by ' . $c['provider'] . ' (' . $c['model'] . '): check the lines.', 'data' => or_clean($d)];
+        } catch (Throwable $e) { error_log('[alanad-api] order AI read failed: ' . get_class($e) . ': ' . $e->getMessage()); $fail = 'The AI reader failed (' . mb_substr($e->getMessage(), 0, 160) . '): read by text instead. '; }
     }
-    $why = $fail ?? ($pdf === null ? '' : (!$key ? 'No AI key is set: read by text only. ' : (!or_sdk_available() ? 'The AI library is not installed on the server: read by text only. ' : '')));
-    $text = trim(($pdf !== null ? or_pdf_text($pdf) : '') . "\n" . $emailText);
+    $why = $fail ?? ($pdf === null ? '' : ($c['provider'] === 'off' ? 'No AI reader is chosen: read by text only. ' : 'The AI reader is not ready (key, address or library missing): read by text only. '));
+    $text = trim($pdfText . "\n" . $emailText);
     if ($text === '') return ['method' => 'none', 'note' => $why . 'No text could be read: enter the lines from the PDF.', 'data' => null];
     return ['method' => 'text', 'note' => $why . 'Lines were guessed from the text: check every line.', 'data' => ['lines' => or_guess_lines($cid, $text), 'customer_ref' => null, 'order_date' => null, 'delivery_date' => null, 'customer_name' => null]];
+}
+
+/** the shape asked from providers that do not take a JSON schema */
+const OR_SHAPE = "\nAnswer with ONLY one JSON object: {\"customer_name\": string|null, \"customer_ref\": string|null, \"order_date\": \"YYYY-MM-DD\"|null, \"delivery_date\": \"YYYY-MM-DD\"|null, \"summary\": string|null, \"lines\": [{\"raw_name\": string, \"qty\": number, \"unit\": string, \"kg_per_unit\": number|null, \"customer_price\": number|null, \"customer_price_per\": \"unit\"|\"kg\", \"confidence\": number, \"note\": string|null}]}";
+
+/** whatever a model said, turned into values the order page can safely take (numbers as numbers, nothing invented) */
+function or_clean(array $d): array {
+    $num = fn($v) => is_numeric($v) ? (float)$v : (is_string($v) && is_numeric($x = str_replace([',', ' '], ['.', ''], $v)) ? (float)$x : null);
+    $str = fn($v, $n) => is_scalar($v) && trim((string)$v) !== '' ? mb_substr(trim((string)$v), 0, $n) : null;
+    $date = fn($v) => is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? $v : null;
+    $lines = [];
+    foreach ((array)($d['lines'] ?? []) as $l) {
+        if (!is_array($l) || !($name = $str($l['raw_name'] ?? null, 255)) || ($q = $num($l['qty'] ?? null)) === null || $q <= 0) continue;
+        $conf = $num($l['confidence'] ?? null);
+        $lines[] = ['raw_name' => $name, 'qty' => $q, 'unit' => $str($l['unit'] ?? null, 30) ?? 'kg', 'kg_per_unit' => ($k = $num($l['kg_per_unit'] ?? null)) && $k > 0 ? $k : null,
+                    'customer_price' => ($p = $num($l['customer_price'] ?? null)) !== null && $p >= 0 ? $p : null, 'customer_price_per' => ($l['customer_price_per'] ?? '') === 'kg' ? 'kg' : 'unit',
+                    'confidence' => $conf === null ? 0.5 : max(0, min(1, $conf)), 'note' => $str($l['note'] ?? null, 500)];
+    }
+    return ['customer_name' => $str($d['customer_name'] ?? null, 255), 'customer_ref' => $str($d['customer_ref'] ?? null, 100), 'order_date' => $date($d['order_date'] ?? null),
+            'delivery_date' => $date($d['delivery_date'] ?? null), 'summary' => $str($d['summary'] ?? null, 500), 'lines' => $lines];
 }
 
 function or_read_ai(int $cid, string $key, string $pdf, string $emailText): array {
     $client = new \Anthropic\Client(apiKey: $key);
     $message = $client->messages->create(
-        model: wf_setting($cid, 'ai.model', 'claude-opus-4-7'),
+        model: ai_config($cid)['model'],
         maxTokens: 16000,
         thinking: ['type' => 'adaptive'],
         system: [['type' => 'text', 'text' => OR_SYSTEM, 'cacheControl' => ['type' => 'ephemeral']]],

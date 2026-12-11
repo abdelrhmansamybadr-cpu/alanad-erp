@@ -1,4 +1,5 @@
 import { Outlet, Link, useLocation, useNavigate } from "react-router";
+import { PageHelp } from "../components/guide/PageHelp";
 import { useEffect, useState } from "react";
 import {
   Wallet,
@@ -15,7 +16,6 @@ import {
   Download,
   Smartphone,
   Factory,
-  Palette,
   Menu,
   X,
   Bell,
@@ -31,7 +31,6 @@ import {
   Clock,
   PackageCheck,
   ClipboardList,
-  FileSearch,
   Globe,
   CalendarDays,
   UserCircle,
@@ -93,9 +92,7 @@ const workNavigation: (NavItem & { module?: string })[] = [
 const toolsNavigation: NavItem[] = [
   { title: "Admin Panel", href: "/admin", icon: Shield },
   { title: "Download Center", href: "/downloads", icon: Download },
-  { title: "Design System", href: "/design-system", icon: Palette },
-  { title: "وصف المشروع (AR)", href: "/client-proposal-ar", icon: FileSearch },
-];
+];   // the developer pages (/design-system, /client-proposal-ar) still open by address but are not in the menu: they confused employees
 
 // Maps sidebar href → module ID. Items with no mapping are always shown.
 const NAV_MODULE_MAP: Record<string, string> = {
@@ -716,7 +713,7 @@ export function MainLayout() {
 
         {/* Page Content */}
         <main className="p-6">
-          {canOpen(location.pathname) ? <Outlet /> : null}
+          {canOpen(location.pathname) ? <><PageHelp /><Outlet /></> : null}
         </main>
       </div>
 

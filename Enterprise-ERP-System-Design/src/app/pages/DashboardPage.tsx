@@ -10,6 +10,7 @@ import { useAccess } from "../access";
 import { useApi } from "../hooks/useApi";
 import { DaysBadge, fmtKg, ColdRoom, Balance, nm } from "../components/inventory/common";
 import type { PR, PO } from "../components/procurement/common";
+import { MyWork } from "../components/guide/MyWork";
 
 interface UseFirstRow { item_name: string; item_name_ar: string | null; batch_no: string; qty: number; days_left: number }
 interface Alarm { id: number; cold_room_name: string; first_value: number }
@@ -76,6 +77,8 @@ export function DashboardPage() {
         </p>
       </div>
 
+
+      <MyWork />
 
       {/* Layer 1: fixed services, the same for every employee */}
       <div data-testid="home-services">
